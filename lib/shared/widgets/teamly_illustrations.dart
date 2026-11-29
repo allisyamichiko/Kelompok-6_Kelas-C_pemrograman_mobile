@@ -25,18 +25,9 @@ class _HeroIllustrationPainter extends CustomPainter {
     final w = size.width;
     final h = size.height;
 
-    final cardFill = Paint()
-      ..color = onDark
-          ? Colors.white.withValues(alpha: 0.18)
-          : const Color(0xFFFFEDD5);
-    final accentFill = Paint()
-      ..color = onDark
-          ? Colors.white.withValues(alpha: 0.90)
-          : const Color(0xFFF97316);
-    final softFill = Paint()
-      ..color = onDark
-          ? Colors.white.withValues(alpha: 0.45)
-          : const Color(0xFFFDBA74);
+    final cardFill = Paint()..color = onDark ? Colors.white.withValues(alpha: 0.18) : const Color(0xFFFFEDD5);
+    final accentFill = Paint()..color = onDark ? Colors.white.withValues(alpha: 0.90) : const Color(0xFFF97316);
+    final softFill = Paint()..color = onDark ? Colors.white.withValues(alpha: 0.45) : const Color(0xFFFDBA74);
     final greenFill = Paint()..color = const Color(0xFF34D399);
     final yellowFill = Paint()..color = const Color(0xFFFDE047);
 
@@ -90,6 +81,73 @@ class _HeroIllustrationPainter extends CustomPainter {
 
     // Sparkle top-left
     canvas.drawCircle(Offset(w * 0.12, h * 0.12), w * 0.035, yellowFill);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class TeamlyTeamIllustration extends StatelessWidget {
+  const TeamlyTeamIllustration({super.key, this.size = 96});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(painter: _TeamIllustrationPainter()),
+    );
+  }
+}
+
+class _TeamIllustrationPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    canvas.drawCircle(
+      Offset(w * 0.5, h * 0.55),
+      w * 0.43,
+      Paint()..color = const Color(0xFFFFEDD5),
+    );
+
+    final people = [
+      (Offset(w * 0.28, h * 0.43), 0xFF6366F1, 0.19),
+      (Offset(w * 0.50, h * 0.34), 0xFFF97316, 0.23),
+      (Offset(w * 0.72, h * 0.43), 0xFF10B981, 0.19),
+    ];
+    for (final person in people) {
+      final center = person.$1;
+      final color = person.$2;
+      final radius = w * person.$3;
+      canvas.drawCircle(Offset(center.dx, center.dy - radius * 0.45), radius * 0.46, Paint()..color = Color(color));
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: Offset(center.dx, center.dy + radius * 0.65),
+            width: radius * 1.9,
+            height: radius * 1.4,
+          ),
+          Radius.circular(radius * 0.55),
+        ),
+        Paint()..color = Color(color),
+      );
+      canvas.drawCircle(
+        Offset(center.dx, center.dy - radius * 0.45),
+        radius * 0.46,
+        Paint()
+          ..color = Colors.white
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = w * 0.018,
+      );
+    }
+
+    final sparkle = Paint()..color = const Color(0xFFF59E0B);
+    canvas.drawCircle(Offset(w * 0.17, h * 0.23), w * 0.035, sparkle);
+    canvas.drawCircle(Offset(w * 0.85, h * 0.29), w * 0.025, sparkle);
+    canvas.drawCircle(Offset(w * 0.83, h * 0.74), w * 0.03, Paint()..color = const Color(0xFF38BDF8));
   }
 
   @override

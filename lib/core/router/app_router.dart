@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import '../../features/auth/screens/auth_screen.dart';
 import '../../features/auth/screens/welcome_screen.dart';
+import '../../features/ai_assistant/screens/ai_screen.dart';
 import '../../features/dashboard/screens/main_shell.dart';
 
 final appRouter = GoRouter(
@@ -21,6 +22,10 @@ final appRouter = GoRouter(
     GoRoute(
       path: '/app',
       builder: (context, state) => const MainShell(),
+    ),
+    GoRoute(
+      path: '/ai',
+      builder: (context, state) => const AiScreen(),
     ),
   ],
 );

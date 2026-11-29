@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/state/teamly_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/models/teamly_models.dart';
+import '../../../shared/widgets/teamly_illustrations.dart';
 import '../../dashboard/screens/main_shell.dart';
 
 class TeamScreen extends ConsumerWidget {
@@ -45,26 +46,111 @@ class TeamScreen extends ConsumerWidget {
         ],
       ),
       body: project == null
-          ? const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text('Pilih atau buat project terlebih dahulu untuk mengelola tim.', textAlign: TextAlign.center, style: TextStyle(color: AppTheme.muted)),
-              ),
-            )
+          ? const _EmptyTeamState()
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                Text('Anggota ${project.name}', style: const TextStyle(color: AppTheme.muted, fontSize: 13)),
+                Container(
+                  padding: const EdgeInsets.fromLTRB(18, 16, 12, 16),
+                  decoration: BoxDecoration(
+                    gradient: AppTheme.memberGradient,
+                    borderRadius: BorderRadius.circular(22),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppTheme.info.withValues(alpha: 0.18),
+                        blurRadius: 18,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.18),
+                                borderRadius: BorderRadius.circular(99),
+                              ),
+                              child: Text(
+                                state.isProjectLeader ? 'PROJECT LEADER' : 'PROJECT MEMBER',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10,
+                                  letterSpacing: 0.7,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              project.name,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 18,
+                                height: 1.2,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              '${members.length} orang berkolaborasi untuk satu tujuan.',
+                              style: const TextStyle(color: Colors.white70, fontSize: 12),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const TeamlyTeamIllustration(size: 86),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 22),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('Orang-orang di tim', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: AppTheme.primaryLight,
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                      child: Text(
+                        '${members.length} anggota',
+                        style: const TextStyle(color: AppTheme.primaryDark, fontSize: 11, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 12),
                 if (members.isEmpty)
                   Container(
-                    padding: const EdgeInsets.all(18),
+                    padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
                     decoration: BoxDecoration(
                       color: AppTheme.surface,
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(20),
                       border: Border.all(color: AppTheme.borderSubtle),
                     ),
-                    child: const Text('Belum ada anggota di project ini. Ketuk ikon + di kanan atas untuk menambah anggota.'),
+                    child: Column(
+                      children: [
+                        const TeamlyTeamIllustration(size: 104),
+                        const SizedBox(height: 8),
+                        const Text('Tim masih menunggu kolaborator', style: TextStyle(fontWeight: FontWeight.w700)),
+                        const SizedBox(height: 5),
+                        Text(
+                          state.isProjectLeader
+                              ? 'Tambahkan teman agar ide project ini segera bergerak.'
+                              : 'Project leader akan menambahkan anggota tim di sini.',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: AppTheme.muted, fontSize: 12.5, height: 1.4),
+                        ),
+                      ],
+                    ),
                   )
                 else
                   ...members.map((m) {
@@ -99,7 +185,8 @@ class TeamScreen extends ConsumerWidget {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(m.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
-                                    Text('${m.role} · ${m.email}', style: const TextStyle(fontSize: 12, color: AppTheme.muted)),
+                                    Text('${m.role} · ${m.email}',
+                                        style: const TextStyle(fontSize: 12, color: AppTheme.muted)),
                                   ],
                                 ),
                               ),
@@ -107,7 +194,9 @@ class TeamScreen extends ConsumerWidget {
                                 IconButton(
                                   icon: const Icon(Icons.delete_outline_rounded, color: AppTheme.muted, size: 20),
                                   onPressed: () {
-                                    if (!ensureAuthenticated(context, ref, 'menghapus anggota tim')) return;
+                                    if (!ensureAuthenticated(context, ref, 'menghapus anggota tim')) {
+                                      return;
+                                    }
                                     ref.read(teamlyProvider.notifier).removeMember(m);
                                   },
                                 ),
@@ -155,9 +244,10 @@ class TeamScreen extends ConsumerWidget {
 
   void _showAddMemberSheet(BuildContext context, WidgetRef ref) {
     if (!ensureAuthenticated(context, ref, 'menambah anggota tim')) return;
+    final projectName = ref.read(teamlyProvider).currentProject?.name ?? 'My Software Team';
+    final emailCtrl = TextEditingController(text: 'nahdahfauziahchaidir85@gmail.com');
     final nameCtrl = TextEditingController();
-    final roleCtrl = TextEditingController(text: 'Anggota Tim');
-    final emailCtrl = TextEditingController();
+    String selectedRole = 'Member';
     String selectedColor = _palette.first.$1;
 
     showModalBottomSheet(
@@ -168,64 +258,203 @@ class TeamScreen extends ConsumerWidget {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) => Padding(
           padding: EdgeInsets.fromLTRB(20, 4, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text('Tambah Anggota Tim', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 14),
-              TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Nama Lengkap')),
-              const SizedBox(height: 10),
-              TextField(controller: roleCtrl, decoration: const InputDecoration(labelText: 'Peran / Role')),
-              const SizedBox(height: 10),
-              TextField(
-                controller: emailCtrl,
-                keyboardType: TextInputType.emailAddress,
-                decoration: const InputDecoration(labelText: 'Email', hintText: 'nama@kampus.ac.id'),
-              ),
-              const SizedBox(height: 12),
-              const Text('Warna Avatar', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 10,
-                children: _palette.map((c) {
-                  final color = _parseHex(c.$1);
-                  final active = selectedColor == c.$1;
-                  return GestureDetector(
-                    onTap: () => setModalState(() => selectedColor = c.$1),
-                    child: CircleAvatar(
-                      radius: 16,
-                      backgroundColor: color,
-                      child: active ? const Icon(Icons.check, size: 16, color: Colors.white) : null,
-                    ),
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 18),
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppTheme.primary,
-                  minimumSize: const Size.fromHeight(48),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Add people to $projectName',
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
                 ),
-                onPressed: () async {
-                  if (nameCtrl.text.trim().isEmpty) return;
-                  final name = nameCtrl.text.trim();
-                  final email = emailCtrl.text.trim().isNotEmpty
-                      ? emailCtrl.text.trim()
-                      : '${name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '')}@kampus.ac.id';
-                  await ref.read(teamlyProvider.notifier).addMember(
-                        name: name,
-                        email: email,
-                        role: roleCtrl.text.trim().isEmpty ? 'Anggota Tim' : roleCtrl.text.trim(),
-                        colorHex: selectedColor,
-                      );
-                  if (ctx.mounted) Navigator.pop(ctx);
-                },
-                child: const Text('Simpan Anggota', style: TextStyle(fontWeight: FontWeight.w700)),
-              ),
-            ],
+                const SizedBox(height: 6),
+                const Text(
+                  'Search by name, enter an email, or paste a list',
+                  style: TextStyle(color: AppTheme.muted, fontSize: 13),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: emailCtrl,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: InputDecoration(
+                    labelText: 'Names or emails*',
+                    hintText: 'e.g., Maria, maria@company.com',
+                    prefixIcon: const Icon(Icons.mail_outline_rounded, size: 20),
+                    suffixIcon: emailCtrl.text.isNotEmpty
+                        ? Chip(
+                            label: Text(
+                              emailCtrl.text.split('@').first,
+                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+                            ),
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                          )
+                        : null,
+                  ),
+                  onChanged: (_) => setModalState(() {}),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Nama Lengkap (Opsional)',
+                    hintText: 'e.g., Nahdah Fauziah',
+                    prefixIcon: Icon(Icons.person_outline_rounded, size: 20),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                const Text(
+                  'or add from',
+                  style: TextStyle(color: AppTheme.muted, fontSize: 12, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          emailCtrl.text = 'google.user@gmail.com';
+                          setModalState(() {});
+                        },
+                        icon: const Icon(Icons.g_mobiledata_rounded, color: Colors.red, size: 20),
+                        label: const Text('Google', style: TextStyle(fontSize: 12)),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          side: const BorderSide(color: AppTheme.borderSubtle),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          emailCtrl.text = 'slack.team@workspace.com';
+                          setModalState(() {});
+                        },
+                        icon: const Icon(Icons.tag_rounded, color: Color(0xFFE01E5A), size: 16),
+                        label: const Text('Slack', style: TextStyle(fontSize: 12)),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          side: const BorderSide(color: AppTheme.borderSubtle),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          emailCtrl.text = 'ms.user@outlook.com';
+                          setModalState(() {});
+                        },
+                        icon: const Icon(Icons.window_rounded, color: Color(0xFF00A4EF), size: 16),
+                        label: const Text('Microsoft', style: TextStyle(fontSize: 12)),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          side: const BorderSide(color: AppTheme.borderSubtle),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                DropdownButtonFormField<String>(
+                  initialValue: selectedRole,
+                  decoration: const InputDecoration(labelText: 'Role*'),
+                  items: const [
+                    DropdownMenuItem(value: 'Member', child: Text('Member')),
+                    DropdownMenuItem(value: 'Project Leader', child: Text('Project Leader')),
+                  ],
+                  onChanged: (v) => setModalState(() => selectedRole = v ?? 'Member'),
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'This site is protected by reCAPTCHA and the Google Privacy Policy and Terms of Service apply.',
+                  style: TextStyle(color: AppTheme.muted, fontSize: 11, height: 1.35),
+                ),
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: () {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Tautan undangan $projectName disalin ke clipboard!')),
+                        );
+                      },
+                      icon: const Icon(Icons.link_rounded, size: 16),
+                      label: const Text('Copy link'),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                        side: const BorderSide(color: AppTheme.borderStrong),
+                      ),
+                    ),
+                    const Spacer(),
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('Cancel'),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFF0052CC), // Jira blue
+                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      onPressed: () async {
+                        final email = emailCtrl.text.trim();
+                        if (email.isEmpty) return;
+                        final name = nameCtrl.text.trim().isNotEmpty
+                            ? nameCtrl.text.trim()
+                            : email.split('@').first;
+                        await ref.read(teamlyProvider.notifier).addMember(
+                              name: name,
+                              email: email,
+                              colorHex: selectedColor,
+                            );
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('Anggota $name ($selectedRole) berhasil ditambahkan!')),
+                          );
+                        }
+                      },
+                      child: const Text('Add', style: TextStyle(fontWeight: FontWeight.w700)),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EmptyTeamState extends StatelessWidget {
+  const _EmptyTeamState();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Center(
+      child: Padding(
+        padding: EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TeamlyTeamIllustration(size: 144),
+            SizedBox(height: 16),
+            Text(
+              'Ruang timmu masih kosong',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            ),
+            SizedBox(height: 7),
+            Text(
+              'Buat atau pilih project dari Beranda untuk mulai membangun tim bersama.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppTheme.muted, fontSize: 13, height: 1.45),
+            ),
+          ],
         ),
       ),
     );
@@ -264,8 +493,12 @@ class _TimelineRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(task.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
-                Text('${task.assigneeName} · ${TeamlyNotifier.statusLabel(task.status)}', style: const TextStyle(fontSize: 11.5, color: AppTheme.muted)),
+                Text(task.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
+                Text('${task.assigneeName} · ${TeamlyNotifier.statusLabel(task.status)}',
+                    style: const TextStyle(fontSize: 11.5, color: AppTheme.muted)),
               ],
             ),
           ),

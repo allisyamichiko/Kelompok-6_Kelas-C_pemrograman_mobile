@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/state/teamly_provider.dart';
 import '../../idea_generator/screens/idea_generator_screen.dart';
+import '../../projects/screens/projects_screen.dart';
 import '../../tasks/screens/tasks_screen.dart';
 import '../../team/screens/team_screen.dart';
 import 'dashboard_screen.dart';
@@ -37,6 +38,7 @@ class _MainShellState extends State<MainShell> {
   Widget build(BuildContext context) {
     final pages = [
       DashboardScreen(onNavigateTab: _switchTab),
+      ProjectsScreen(onProjectSelected: () => _switchTab(0)),
       IdeaGeneratorScreen(onProjectCreated: () => _switchTab(0)),
       const TasksScreen(),
       const TeamScreen(),
@@ -51,7 +53,12 @@ class _MainShellState extends State<MainShell> {
           NavigationDestination(
             icon: Icon(Icons.dashboard_outlined),
             selectedIcon: Icon(Icons.dashboard_rounded),
-            label: 'Dashboard',
+            label: 'Beranda',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.folder_open_outlined),
+            selectedIcon: Icon(Icons.folder_rounded),
+            label: 'Project',
           ),
           NavigationDestination(
             icon: Icon(Icons.lightbulb_outline_rounded),

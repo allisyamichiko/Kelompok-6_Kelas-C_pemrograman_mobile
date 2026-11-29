@@ -151,7 +151,7 @@ class DashboardScreen extends ConsumerWidget {
               ),
             if (project == null) ...[
               _EmptyWorkspaceCard(
-                onFindIdea: () => onNavigateTab(1),
+                onFindIdea: () => onNavigateTab(2),
                 onCreateProject: () => _showCreateProjectDialog(context, ref),
                 onLoadDemo: () {
                   ref.read(teamlyProvider.notifier).loadDemoData();
@@ -489,7 +489,7 @@ class DashboardScreen extends ConsumerWidget {
                 children: [
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: () => onNavigateTab(2),
+                      onPressed: () => onNavigateTab(3),
                       icon: const Icon(Icons.view_kanban_outlined, size: 18),
                       label: const Text('Buka Kanban'),
                       style: OutlinedButton.styleFrom(
@@ -503,7 +503,7 @@ class DashboardScreen extends ConsumerWidget {
                   const SizedBox(width: 10),
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: () => onNavigateTab(3),
+                      onPressed: () => onNavigateTab(4),
                       icon: const Icon(Icons.groups_outlined, size: 18),
                       label: const Text('Anggota Tim'),
                       style: OutlinedButton.styleFrom(
@@ -521,7 +521,7 @@ class DashboardScreen extends ConsumerWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   const Text('Tenggat Terdekat', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-                  TextButton(onPressed: () => onNavigateTab(2), child: const Text('Lihat semua')),
+                  TextButton(onPressed: () => onNavigateTab(3), child: const Text('Lihat semua')),
                 ],
               ),
               if (upcoming.isEmpty)
@@ -538,7 +538,7 @@ class DashboardScreen extends ConsumerWidget {
                   ),
                 )
               else
-                ...upcoming.take(4).map((t) => _UpcomingTaskTile(task: t, onTap: () => onNavigateTab(2))),
+                ...upcoming.take(4).map((t) => _UpcomingTaskTile(task: t, onTap: () => onNavigateTab(3))),
             ],
           ],
         ),

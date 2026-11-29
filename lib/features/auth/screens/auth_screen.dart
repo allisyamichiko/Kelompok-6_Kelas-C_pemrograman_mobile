@@ -33,6 +33,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _confirmPasswordController = TextEditingController();
   final _codeController = TextEditingController();
 
   @override
@@ -46,6 +47,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     _nameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
+    _confirmPasswordController.dispose();
     _codeController.dispose();
     super.dispose();
   }
@@ -56,9 +58,29 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     final name = _nameController.text.trim();
     final code = _codeController.text.trim();
 
-    if (!_isVerifyingEmail && (email.isEmpty || password.isEmpty)) {
-      setState(() => _errorMsg = 'Email dan kata sandi wajib diisi.');
-      return;
+    if (!_isVerifyingEmail) {
+      if (email.isEmpty || password.isEmpty) {
+        setState(() => _errorMsg = 'Email dan kata sandi wajib diisi.');
+        return;
+      }
+      if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
+        setState(() => _errorMsg = 'Format email tidak valid.');
+        return;
+      }
+      if (_mode == 'register') {
+        if (name.isEmpty) {
+          setState(() => _errorMsg = 'Nama lengkap wajib diisi.');
+          return;
+        }
+        if (password.length < 8) {
+          setState(() => _errorMsg = 'Password minimal 8 karakter.');
+          return;
+        }
+        if (password != _confirmPasswordController.text) {
+          setState(() => _errorMsg = 'Konfirmasi kata sandi tidak cocok.');
+          return;
+        }
+      }
     }
 
     setState(() {
@@ -361,6 +383,24 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                             onPressed: () => setState(() => _showPassword = !_showPassword),
                           ),
                         ),
+                      ),
+                    ],
+                    if (!_isVerifyingEmail && _mode == 'register') ...[
+                      const SizedBox(height: 14),
+                      const Text(
+                        'Konfirmasi Kata Sandi',
+                        style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                      ),
+                      const SizedBox(height: 6),
+                      TextField(
+                        controller: _confirmPasswordController,
+                        obscureText: !_showPassword,
+                        textInputAction: TextInputAction.done,
+                        decoration: const InputDecoration(
+                          hintText: 'Ulangi kata sandi',
+                          prefixIcon: Icon(Icons.lock_reset_rounded, size: 20),
+                        ),
+                        onSubmitted: (_) => _handleSubmit(),
                       ),
                     ],
                     const SizedBox(height: 22),

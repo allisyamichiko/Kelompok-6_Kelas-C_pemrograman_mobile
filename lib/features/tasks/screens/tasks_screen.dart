@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/state/teamly_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/models/teamly_models.dart';
-import '../../../shared/widgets/teamly_illustrations.dart';
 import '../../dashboard/screens/main_shell.dart';
 
 class TasksScreen extends ConsumerStatefulWidget {
@@ -13,737 +13,1426 @@ class TasksScreen extends ConsumerStatefulWidget {
   ConsumerState<TasksScreen> createState() => _TasksScreenState();
 }
 
-class _TasksScreenState extends ConsumerState<TasksScreen> {
-  String _viewMode = 'board'; // 'board' | 'list'
+class _TasksScreenState extends ConsumerState<TasksScreen> with SingleTickerProviderStateMixin {
+  String _activeView = 'board'; // 'board' | 'list' | 'docs'
   String _search = '';
   String _priorityFilter = 'all';
-  String _selectedKanbanStatus = 'todo';
+  int _selectedColumnIndex = 0;
+  late final PageController _columnPageController;
 
-  static const _statuses = [
-    ('todo', 'Belum Mulai', Color(0xFF64748B)),
-    ('doing', 'Dikerjakan', Color(0xFFF97316)),
-    ('review', 'Review', Color(0xFF8B5CF6)),
-    ('done', 'Selesai', Color(0xFF059669)),
+  static const _columns = [
+    ('todo', 'To Do', AppTheme.muted, Icons.circle_outlined),
+    ('doing', 'In Progress', AppTheme.primary, Icons.timelapse_rounded),
+    ('review', 'In Review', AppTheme.indigo, Icons.rate_review_outlined),
+    ('done', 'Done', AppTheme.success, Icons.check_circle_outline_rounded),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _columnPageController = PageController();
+  }
+
+  @override
+  void dispose() {
+    _columnPageController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(teamlyProvider);
     final project = state.currentProject;
+    final projectName = project?.name ?? 'Project Saya';
     final allTasks = state.currentTasks;
 
     final filtered = allTasks.where((t) {
       final q = _search.trim().toLowerCase();
       final matchQ = q.isEmpty ||
           t.title.toLowerCase().contains(q) ||
+          t.description.toLowerCase().contains(q) ||
           t.assigneeName.toLowerCase().contains(q) ||
-          t.category.toLowerCase().contains(q);
+          t.issueKey.toLowerCase().contains(q);
       final matchPrio = _priorityFilter == 'all' || t.priority == _priorityFilter;
       return matchQ && matchPrio;
     }).toList();
 
     return Scaffold(
+      backgroundColor: AppTheme.canvas,
       appBar: AppBar(
-        title: const Text('Papan Tugas', style: TextStyle(fontWeight: FontWeight.w800)),
+        backgroundColor: AppTheme.surface,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              projectName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+                color: AppTheme.ink,
+              ),
+            ),
+            const Text(
+              'Manajemen Tugas & Progres Tim',
+              style: TextStyle(fontSize: 11, color: AppTheme.muted, fontWeight: FontWeight.w500),
+            ),
+          ],
+        ),
         actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: 'board', icon: Icon(Icons.view_kanban_outlined, size: 16), label: Text('Kanban')),
-                ButtonSegment(value: 'list', icon: Icon(Icons.list_rounded, size: 16), label: Text('Daftar')),
+          IconButton(
+            tooltip: 'Tambah Tugas',
+            onPressed: () => _showCreateIssueModal(
+              context,
+              ref,
+              initialStatus: _columns[_selectedColumnIndex].$1,
+            ),
+            icon: Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                gradient: AppTheme.primaryGradient,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Icon(Icons.add_rounded, color: Colors.white, size: 18),
+            ),
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: project == null
+          ? _buildEmptyProjectState(context, ref)
+          : Column(
+              children: [
+                _buildViewSwitcher(),
+                if (_activeView != 'docs') _buildSearchAndFilterBar(),
+                Expanded(
+                  child: _activeView == 'docs'
+                      ? _buildDocsView(context, ref, project)
+                      : (_activeView == 'list'
+                          ? _buildListView(context, ref, filtered)
+                          : _buildBoardView(context, ref, filtered)),
+                ),
               ],
-              selected: {_viewMode},
-              onSelectionChanged: (v) => setState(() => _viewMode = v.first),
-              style: ButtonStyle(
-                visualDensity: VisualDensity.compact,
-                textStyle: WidgetStateProperty.all(const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+            ),
+    );
+  }
+
+  Widget _buildViewSwitcher() {
+    return Container(
+      color: AppTheme.surface,
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+      child: Container(
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          color: AppTheme.canvas,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppTheme.borderSubtle),
+        ),
+        child: Row(
+          children: [
+            _buildSwitchItem('board', Icons.view_kanban_outlined, 'Papan'),
+            _buildSwitchItem('list', Icons.format_list_bulleted_rounded, 'Daftar'),
+            _buildSwitchItem('docs', Icons.description_outlined, 'Dokumen'),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSwitchItem(String key, IconData icon, String label) {
+    final active = _activeView == key;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => setState(() => _activeView = key),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: BoxDecoration(
+            color: active ? AppTheme.surface : Colors.transparent,
+            borderRadius: BorderRadius.circular(9),
+            boxShadow: active
+                ? [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.05),
+                      blurRadius: 4,
+                      offset: const Offset(0, 2),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                size: 16,
+                color: active ? AppTheme.primary : AppTheme.muted,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                  color: active ? AppTheme.primaryDark : AppTheme.muted,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSearchAndFilterBar() {
+    return Container(
+      color: AppTheme.surface,
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: Row(
+        children: [
+          Expanded(
+            child: Container(
+              height: 38,
+              decoration: BoxDecoration(
+                color: AppTheme.canvas,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AppTheme.borderStrong),
+              ),
+              child: TextField(
+                style: const TextStyle(fontSize: 13, color: AppTheme.ink),
+                decoration: const InputDecoration(
+                  hintText: 'Cari tugas atau kode (KAN-1)...',
+                  hintStyle: TextStyle(color: AppTheme.subtle, fontSize: 13),
+                  prefixIcon: Icon(Icons.search_rounded, size: 18, color: AppTheme.muted),
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  contentPadding: EdgeInsets.symmetric(vertical: 8),
+                ),
+                onChanged: (v) => setState(() => _search = v),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          PopupMenuButton<String>(
+            tooltip: 'Filter Prioritas',
+            initialValue: _priorityFilter,
+            onSelected: (val) => setState(() => _priorityFilter = val),
+            color: AppTheme.surface,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            itemBuilder: (context) => const [
+              PopupMenuItem(value: 'all', child: Text('Semua Prioritas')),
+              PopupMenuItem(value: 'high', child: Text('Prioritas Tinggi')),
+              PopupMenuItem(value: 'medium', child: Text('Prioritas Sedang')),
+              PopupMenuItem(value: 'low', child: Text('Prioritas Rendah')),
+            ],
+            child: Container(
+              height: 38,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: _priorityFilter != 'all' ? AppTheme.primaryLight : AppTheme.canvas,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: _priorityFilter != 'all' ? AppTheme.primaryBorder : AppTheme.borderStrong,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.filter_list_rounded,
+                    size: 16,
+                    color: _priorityFilter != 'all' ? AppTheme.primary : AppTheme.muted,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    _priorityFilter == 'all'
+                        ? 'Filter'
+                        : (_priorityFilter == 'high'
+                            ? 'Tinggi'
+                            : (_priorityFilter == 'medium' ? 'Sedang' : 'Rendah')),
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: _priorityFilter != 'all' ? AppTheme.primaryDark : AppTheme.ink,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
         ],
       ),
-      floatingActionButton: (project == null || !state.isProjectLeader)
-          ? null
-          : FloatingActionButton.extended(
-              backgroundColor: AppTheme.primary,
-              foregroundColor: Colors.white,
-              onPressed: () => _showAddTaskSheet(context, ref),
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Tambah Tugas', style: TextStyle(fontWeight: FontWeight.w700)),
-            ),
-      body: project == null
-          ? const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text(
-                  'Belum ada project aktif. Buat project atau gunakan Temukan Ide AI terlebih dahulu.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: AppTheme.muted),
-                ),
-              ),
-            )
-          : Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
-                  child: Column(
-                    children: [
-                      TextField(
-                        onChanged: (v) => setState(() => _search = v),
-                        decoration: const InputDecoration(
-                          hintText: 'Cari tugas, kategori, atau anggota...',
-                          prefixIcon: Icon(Icons.search_rounded, size: 20),
-                          isDense: true,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      SizedBox(
-                        height: 34,
-                        child: ListView(
-                          scrollDirection: Axis.horizontal,
-                          children: [
-                            _FilterChip(
-                              label: 'Semua',
-                              selected: _priorityFilter == 'all',
-                              onTap: () => setState(() => _priorityFilter = 'all'),
-                            ),
-                            _FilterChip(
-                              label: 'Prioritas Tinggi',
-                              selected: _priorityFilter == 'high',
-                              onTap: () => setState(() => _priorityFilter = 'high'),
-                            ),
-                            _FilterChip(
-                              label: 'Medium',
-                              selected: _priorityFilter == 'medium',
-                              onTap: () => setState(() => _priorityFilter = 'medium'),
-                            ),
-                            _FilterChip(
-                              label: 'Rendah',
-                              selected: _priorityFilter == 'low',
-                              onTap: () => setState(() => _priorityFilter = 'low'),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (_viewMode == 'board') ...[
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                    child: SizedBox(
-                      height: 38,
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
-                        children: _statuses.map((s) {
-                          final count = filtered.where((t) => t.status == s.$1).length;
-                          final active = _selectedKanbanStatus == s.$1;
-                          return Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: ChoiceChip(
-                              selected: active,
-                              selectedColor: AppTheme.primarySubtle,
-                              label: Text('${s.$2} ($count)', style: TextStyle(fontSize: 12, fontWeight: active ? FontWeight.w700 : FontWeight.w500)),
-                              onSelected: (_) => setState(() => _selectedKanbanStatus = s.$1),
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: _buildTaskList(
-                      filtered.where((t) => t.status == _selectedKanbanStatus).toList(),
-                      emptyText: 'Tidak ada tugas di kolom ${TeamlyNotifier.statusLabel(_selectedKanbanStatus)}.',
-                    ),
-                  ),
-                ] else
-                  Expanded(
-                    child: _buildTaskList(
-                      filtered,
-                      emptyText: 'Belum ada tugas yang sesuai filter.',
-                    ),
-                  ),
-              ],
-            ),
     );
   }
 
-  Widget _buildTaskList(List<TaskModel> tasks, {required String emptyText}) {
+  Widget _buildBoardView(BuildContext context, WidgetRef ref, List<TaskModel> tasks) {
+    return Column(
+      children: [
+        // Horizontal Column Indicators (Swipe or Tap)
+        Container(
+          color: AppTheme.surface,
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: List.generate(_columns.length, (idx) {
+                final col = _columns[idx];
+                final count = tasks.where((t) => t.status == col.$1).length;
+                final isSelected = _selectedColumnIndex == idx;
+
+                return GestureDetector(
+                  onTap: () {
+                    setState(() => _selectedColumnIndex = idx);
+                    _columnPageController.animateToPage(
+                      idx,
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                    );
+                  },
+                  child: Container(
+                    margin: const EdgeInsets.only(right: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: isSelected ? col.$3.withValues(alpha: 0.12) : AppTheme.canvas,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: isSelected ? col.$3 : AppTheme.borderSubtle,
+                        width: isSelected ? 1.5 : 1,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(col.$4, size: 14, color: isSelected ? col.$3 : AppTheme.muted),
+                        const SizedBox(width: 6),
+                        Text(
+                          col.$2,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                            color: isSelected ? col.$3 : AppTheme.muted,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                          decoration: BoxDecoration(
+                            color: isSelected ? col.$3 : AppTheme.borderStrong,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            '$count',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              color: isSelected ? Colors.white : AppTheme.muted,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }),
+            ),
+          ),
+        ),
+        const Divider(height: 1, color: AppTheme.borderSubtle),
+        // Swipeable column view
+        Expanded(
+          child: PageView.builder(
+            controller: _columnPageController,
+            itemCount: _columns.length,
+            onPageChanged: (idx) => setState(() => _selectedColumnIndex = idx),
+            itemBuilder: (context, idx) {
+              final col = _columns[idx];
+              final colTasks = tasks.where((t) => t.status == col.$1).toList();
+              return _buildMobileColumnList(context, ref, col.$1, col.$2, col.$3, colTasks);
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildMobileColumnList(
+    BuildContext context,
+    WidgetRef ref,
+    String statusId,
+    String title,
+    Color statusColor,
+    List<TaskModel> tasks,
+  ) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        if (tasks.isEmpty)
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
+            decoration: BoxDecoration(
+              color: AppTheme.surface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppTheme.borderSubtle),
+            ),
+            child: Column(
+              children: [
+                const Icon(Icons.inbox_outlined, size: 42, color: AppTheme.subtle),
+                const SizedBox(height: 8),
+                Text(
+                  'Belum ada tugas di status "$title"',
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.muted),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Geser kolom lain atau ketuk tombol tambah di bawah.',
+                  style: TextStyle(fontSize: 11.5, color: AppTheme.subtle),
+                ),
+              ],
+            ),
+          )
+        else
+          ...tasks.map((task) => _buildMobileTaskCard(context, ref, task)),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: () => _showCreateIssueModal(context, ref, initialStatus: statusId),
+          style: OutlinedButton.styleFrom(
+            backgroundColor: AppTheme.surface,
+            foregroundColor: AppTheme.primaryDark,
+            side: const BorderSide(color: AppTheme.primaryBorder),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            padding: const EdgeInsets.symmetric(vertical: 12),
+          ),
+          icon: const Icon(Icons.add_rounded, size: 18, color: AppTheme.primary),
+          label: Text('Tambah Tugas di $title', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+        ),
+        const SizedBox(height: 32),
+      ],
+    );
+  }
+
+  Widget _buildMobileTaskCard(BuildContext context, WidgetRef ref, TaskModel task) {
+    Color priorityColor = AppTheme.muted;
+    String priorityText = 'Sedang';
+
+    if (task.priority == 'high') {
+      priorityColor = AppTheme.danger;
+      priorityText = 'Tinggi';
+    } else if (task.priority == 'low') {
+      priorityColor = AppTheme.success;
+      priorityText = 'Rendah';
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: AppTheme.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppTheme.borderSubtle),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.03),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: () => _showTaskDetailSheet(context, ref, task),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: AppTheme.primaryLight,
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: AppTheme.primaryBorder),
+                      ),
+                      child: Text(
+                        task.issueKey,
+                        style: const TextStyle(
+                          color: AppTheme.primaryDark,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: priorityColor.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            task.priority == 'high'
+                                ? Icons.arrow_upward_rounded
+                                : (task.priority == 'low' ? Icons.arrow_downward_rounded : Icons.drag_handle_rounded),
+                            size: 11,
+                            color: priorityColor,
+                          ),
+                          const SizedBox(width: 3),
+                          Text(
+                            priorityText,
+                            style: TextStyle(
+                              color: priorityColor,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Spacer(),
+                    if (task.subtasks.isNotEmpty)
+                      Row(
+                        children: [
+                          const Icon(Icons.check_circle_outline_rounded, size: 13, color: AppTheme.muted),
+                          const SizedBox(width: 3),
+                          Text(
+                            '${task.subtasks.where((s) => s.isDone).length}/${task.subtasks.length}',
+                            style: const TextStyle(fontSize: 11, color: AppTheme.muted, fontWeight: FontWeight.w600),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  task.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.ink,
+                    height: 1.3,
+                  ),
+                ),
+                if (task.description.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    task.description,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12, color: AppTheme.muted),
+                  ),
+                ],
+                const SizedBox(height: 10),
+                const Divider(height: 1, color: AppTheme.borderSubtle),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    if (task.deadline != null && task.deadline!.isNotEmpty) ...[
+                      const Icon(Icons.calendar_today_rounded, size: 12, color: AppTheme.muted),
+                      const SizedBox(width: 4),
+                      Text(
+                        task.deadline!,
+                        style: const TextStyle(fontSize: 11, color: AppTheme.muted, fontWeight: FontWeight.w500),
+                      ),
+                    ],
+                    const Spacer(),
+                    CircleAvatar(
+                      radius: 11,
+                      backgroundColor: AppTheme.primaryLight,
+                      child: Text(
+                        task.assigneeName.isNotEmpty ? task.assigneeName[0].toUpperCase() : 'U',
+                        style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          color: AppTheme.primaryDark,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      task.assigneeName,
+                      style: const TextStyle(fontSize: 11, color: AppTheme.ink, fontWeight: FontWeight.w600),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildListView(BuildContext context, WidgetRef ref, List<TaskModel> tasks) {
     if (tasks.isEmpty) {
-      return Center(
+      return const Center(
         child: Padding(
-          padding: const EdgeInsets.all(24),
+          padding: EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const TeamlyEmptyTaskIllustration(size: 108),
-              const SizedBox(height: 12),
-              Text(emptyText, textAlign: TextAlign.center, style: const TextStyle(color: AppTheme.muted, fontSize: 13)),
+              Icon(Icons.assignment_outlined, size: 48, color: AppTheme.subtle),
+              SizedBox(height: 10),
+              Text(
+                'Belum ada tugas yang cocok',
+                style: TextStyle(fontWeight: FontWeight.w700, color: AppTheme.muted),
+              ),
             ],
           ),
         ),
       );
     }
+
     return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 6, 16, 90),
+      padding: const EdgeInsets.all(16),
       itemCount: tasks.length,
-      itemBuilder: (context, idx) {
-        final task = tasks[idx];
-        return _TaskCard(
-          task: task,
-          onTap: () => _showTaskDetailSheet(context, ref, task),
-          onMoveStatus: (dir) {
-            if (!ensureAuthenticated(context, ref, 'memindahkan status tugas')) return;
-            const order = ['todo', 'doing', 'review', 'done'];
-            final cur = order.indexOf(task.status);
-            final next = cur + dir;
-            if (next >= 0 && next < order.length) {
-              ref.read(teamlyProvider.notifier).changeTaskStatus(task, order[next]);
-            }
-          },
-        );
-      },
+      itemBuilder: (ctx, i) => _buildMobileTaskCard(context, ref, tasks[i]),
     );
   }
 
-  void _showAddTaskSheet(BuildContext context, WidgetRef ref) {
-    if (!ensureAuthenticated(context, ref, 'menambah tugas baru')) return;
-    final members = ref.read(teamlyProvider).currentMembers;
+  Widget _buildDocsView(BuildContext context, WidgetRef ref, ProjectModel project) {
+    final docs = ref.watch(teamlyProvider).currentDocs;
+    final isLeader = ref.watch(teamlyProvider).isProjectLeader;
+
+    final templates = [
+      (
+        'Product Requirements Document (PRD)',
+        'Kebutuhan fitur produk, user stories, dan alur aplikasi.',
+        'https://docs.google.com/document/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/edit?usp=sharing'
+      ),
+      (
+        'Software Architecture & Tech Stack',
+        'Diagram arsitektur sistem, skema basis data, dan dokumentasi API.',
+        'https://docs.google.com/document/create'
+      ),
+      (
+        'Sprint Meeting Notes & Action Items',
+        'Catatan koordinasi tim, pembagian tugas harian, dan evaluasi kendala.',
+        'https://docs.google.com/document/create'
+      ),
+    ];
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        // Clean Orange Hero Card
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            gradient: AppTheme.primaryGradient,
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: [
+              BoxShadow(
+                color: AppTheme.primary.withValues(alpha: 0.25),
+                blurRadius: 14,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.description_rounded, color: Colors.white, size: 24),
+                  const SizedBox(width: 8),
+                  const Text(
+                    'Integrasi Google Docs',
+                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16),
+                  ),
+                  const Spacer(),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                    child: const Text(
+                      'Live Sync',
+                      style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Tautkan Google Docs tim agar spesifikasi fitur dan catatan sprint tersimpan rapi dan mudah diakses semua anggota.',
+                style: TextStyle(color: Colors.white70, fontSize: 12.5, height: 1.4),
+              ),
+              const SizedBox(height: 14),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: AppTheme.primaryDark,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                onPressed: () => _showAddDocDialog(context, ref, project.id),
+                icon: const Icon(Icons.link_rounded, size: 16),
+                label: const Text('+ Tautkan Google Doc Baru', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
+        const Text(
+          'DOKUMEN TERHUBUNG',
+          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppTheme.muted, letterSpacing: 0.5),
+        ),
+        const SizedBox(height: 10),
+        if (docs.isEmpty)
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: AppTheme.surface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppTheme.borderSubtle),
+            ),
+            child: const Center(
+              child: Text(
+                'Belum ada Google Docs tertaut. Gunakan tombol di atas atau template cepat di bawah.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12.5, color: AppTheme.muted),
+              ),
+            ),
+          )
+        else
+          ...docs.map((doc) => Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppTheme.surface,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppTheme.borderSubtle),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.02),
+                      blurRadius: 6,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF4285F4).withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(Icons.description_rounded, color: Color(0xFF4285F4), size: 20),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            doc.title,
+                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: AppTheme.ink),
+                          ),
+                          Text(
+                            'Oleh ${doc.author} · ${doc.updatedAt}',
+                            style: const TextStyle(fontSize: 11, color: AppTheme.muted),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Buka di Google Docs',
+                      onPressed: () {
+                        Clipboard.setData(ClipboardData(text: doc.url));
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Tautan Google Docs disalin: ${doc.url}')),
+                        );
+                      },
+                      icon: const Icon(Icons.open_in_new_rounded, color: AppTheme.primary, size: 20),
+                    ),
+                    if (isLeader)
+                      IconButton(
+                        tooltip: 'Hapus Tautan',
+                        onPressed: () => ref.read(teamlyProvider.notifier).deleteProjectDoc(doc.id),
+                        icon: const Icon(Icons.delete_outline_rounded, color: AppTheme.subtle, size: 20),
+                      ),
+                  ],
+                ),
+              )),
+        const SizedBox(height: 20),
+        const Text(
+          'TEMPLATE GOOGLE DOCS CEPAT',
+          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppTheme.muted, letterSpacing: 0.5),
+        ),
+        const SizedBox(height: 10),
+        ...templates.map((tpl) => Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppTheme.surface,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppTheme.borderSubtle),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.auto_stories_rounded, color: AppTheme.primary, size: 22),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(tpl.$1, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: AppTheme.ink)),
+                        const SizedBox(height: 2),
+                        Text(tpl.$2, style: const TextStyle(fontSize: 11, color: AppTheme.muted)),
+                      ],
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () {
+                      ref.read(teamlyProvider.notifier).addProjectDoc(
+                            projectId: project.id,
+                            title: tpl.$1,
+                            url: tpl.$3,
+                          );
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('${tpl.$1} ditambahkan ke Dokumen Project!')),
+                      );
+                    },
+                    child: const Text('Gunakan', style: TextStyle(color: AppTheme.primaryDark, fontWeight: FontWeight.w700)),
+                  ),
+                ],
+              ),
+            )),
+      ],
+    );
+  }
+
+  void _showAddDocDialog(BuildContext context, WidgetRef ref, int projectId) {
     final titleCtrl = TextEditingController();
-    final descCtrl = TextEditingController();
-    final deadlineCtrl = TextEditingController();
-    final hoursCtrl = TextEditingController(text: '4');
-    String status = 'todo';
-    String priority = 'medium';
-    String category = 'Frontend';
-    String timeSlot = '10.00';
-    int? assigneeId = members.isNotEmpty ? members.first.id : null;
+    final urlCtrl = TextEditingController(text: 'https://docs.google.com/document/d/');
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppTheme.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Tautkan Dokumen Google Docs', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: titleCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Judul Dokumen',
+                hintText: 'e.g., Product Requirements Document',
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: urlCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Tautan URL Google Docs',
+                hintText: 'https://docs.google.com/document/d/...',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppTheme.primary),
+            onPressed: () {
+              if (titleCtrl.text.trim().isEmpty) return;
+              ref.read(teamlyProvider.notifier).addProjectDoc(
+                    projectId: projectId,
+                    title: titleCtrl.text.trim(),
+                    url: urlCtrl.text.trim(),
+                  );
+              Navigator.pop(ctx);
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Dokumen Google Docs berhasil ditautkan!')),
+              );
+            },
+            child: const Text('Tautkan'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showCreateIssueModal(BuildContext context, WidgetRef ref, {String initialStatus = 'todo'}) {
+    if (!ensureAuthenticated(context, ref, 'membuat tugas baru')) return;
+    final summaryCtrl = TextEditingController();
+    String selectedPriority = 'medium';
+    String selectedStatus = initialStatus;
+    int? selectedAssigneeId;
+    String? selectedDueDate;
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      showDragHandle: true,
       backgroundColor: AppTheme.surface,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) => Padding(
-          padding: EdgeInsets.fromLTRB(20, 4, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text('Tambah Tugas Baru', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 14),
-                TextField(
-                  controller: titleCtrl,
-                  decoration: const InputDecoration(labelText: 'Judul Tugas'),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: descCtrl,
-                  maxLines: 2,
-                  decoration: const InputDecoration(labelText: 'Deskripsi'),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: status,
-                        decoration: const InputDecoration(labelText: 'Status'),
-                        items: const [
-                          DropdownMenuItem(value: 'todo', child: Text('Belum Mulai')),
-                          DropdownMenuItem(value: 'doing', child: Text('Dikerjakan')),
-                          DropdownMenuItem(value: 'review', child: Text('Review')),
-                          DropdownMenuItem(value: 'done', child: Text('Selesai')),
-                        ],
-                        onChanged: (v) => setModalState(() => status = v ?? 'todo'),
+        builder: (ctx, setModalState) {
+          final members = ref.read(teamlyProvider).currentMembers;
+          return Padding(
+            padding: EdgeInsets.fromLTRB(20, 12, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(color: AppTheme.primaryLight, borderRadius: BorderRadius.circular(8)),
+                        child: const Icon(Icons.assignment_add, color: AppTheme.primaryDark, size: 16),
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: priority,
-                        decoration: const InputDecoration(labelText: 'Prioritas'),
-                        items: const [
-                          DropdownMenuItem(value: 'high', child: Text('Tinggi')),
-                          DropdownMenuItem(value: 'medium', child: Text('Sedang')),
-                          DropdownMenuItem(value: 'low', child: Text('Rendah')),
-                        ],
-                        onChanged: (v) => setModalState(() => priority = v ?? 'medium'),
+                      const SizedBox(width: 8),
+                      const Text(
+                        'Buat Tugas Baru',
+                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppTheme.ink),
                       ),
+                      const Spacer(),
+                      IconButton(
+                        icon: const Icon(Icons.close_rounded, color: AppTheme.muted),
+                        onPressed: () => Navigator.pop(ctx),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: summaryCtrl,
+                    autofocus: true,
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppTheme.ink),
+                    decoration: const InputDecoration(
+                      labelText: 'Ringkasan Tugas (Summary)*',
+                      hintText: 'e.g. Rancang UI dashboard dan integrasi API',
                     ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<int?>(
-                  initialValue: assigneeId,
-                  decoration: const InputDecoration(labelText: 'Penanggung Jawab'),
-                  items: [
-                    const DropdownMenuItem<int?>(value: null, child: Text('Belum ditentukan')),
-                    ...members.map((m) => DropdownMenuItem<int?>(value: m.id, child: Text(m.name))),
-                  ],
-                  onChanged: (v) => setModalState(() => assigneeId = v),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: deadlineCtrl,
-                        readOnly: true,
-                        onTap: () async {
+                  ),
+                  const SizedBox(height: 14),
+                  const Text('Detail Tugas', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.muted)),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      // Status Picker
+                      ActionChip(
+                        backgroundColor: AppTheme.canvas,
+                        avatar: const Icon(Icons.timelapse_rounded, size: 16, color: AppTheme.primary),
+                        label: Text(
+                          _columns.firstWhere((c) => c.$1 == selectedStatus).$2,
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.ink),
+                        ),
+                        onPressed: () {
+                          setModalState(() {
+                            final idx = _columns.indexWhere((c) => c.$1 == selectedStatus);
+                            selectedStatus = _columns[(idx + 1) % _columns.length].$1;
+                          });
+                        },
+                      ),
+                      // Assignee Picker
+                      ActionChip(
+                        backgroundColor: AppTheme.canvas,
+                        avatar: const Icon(Icons.person_outline_rounded, size: 16, color: AppTheme.muted),
+                        label: Text(
+                          selectedAssigneeId == null
+                              ? 'Otomatis'
+                              : (members.firstWhere((m) => m.id == selectedAssigneeId, orElse: () => members.first).name),
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.ink),
+                        ),
+                        onPressed: () {
+                          if (members.isEmpty) return;
+                          setModalState(() {
+                            if (selectedAssigneeId == null) {
+                              selectedAssigneeId = members.first.id;
+                            } else {
+                              final idx = members.indexWhere((m) => m.id == selectedAssigneeId);
+                              if (idx + 1 < members.length) {
+                                selectedAssigneeId = members[idx + 1].id;
+                              } else {
+                                selectedAssigneeId = null;
+                              }
+                            }
+                          });
+                        },
+                      ),
+                      // Priority Picker
+                      ActionChip(
+                        backgroundColor: AppTheme.canvas,
+                        avatar: Icon(
+                          selectedPriority == 'high'
+                              ? Icons.arrow_upward_rounded
+                              : (selectedPriority == 'low' ? Icons.arrow_downward_rounded : Icons.drag_handle_rounded),
+                          size: 15,
+                          color: selectedPriority == 'high'
+                              ? AppTheme.danger
+                              : (selectedPriority == 'low' ? AppTheme.success : AppTheme.primary),
+                        ),
+                        label: Text(
+                          selectedPriority == 'high' ? 'Tinggi' : (selectedPriority == 'low' ? 'Rendah' : 'Sedang'),
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.ink),
+                        ),
+                        onPressed: () {
+                          setModalState(() {
+                            selectedPriority = selectedPriority == 'medium'
+                                ? 'high'
+                                : (selectedPriority == 'high' ? 'low' : 'medium');
+                          });
+                        },
+                      ),
+                      // Due Date Picker
+                      ActionChip(
+                        backgroundColor: AppTheme.canvas,
+                        avatar: const Icon(Icons.calendar_today_rounded, size: 14, color: AppTheme.primary),
+                        label: Text(
+                          selectedDueDate ?? 'Tenggat Waktu',
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.ink),
+                        ),
+                        onPressed: () async {
                           final picked = await showDatePicker(
-                            context: ctx,
-                            initialDate: DateTime.tryParse(deadlineCtrl.text) ?? DateTime.now(),
-                            firstDate: DateTime(2024),
-                            lastDate: DateTime(2030),
+                            context: context,
+                            initialDate: DateTime.now().add(const Duration(days: 7)),
+                            firstDate: DateTime.now(),
+                            lastDate: DateTime.now().add(const Duration(days: 365)),
                           );
                           if (picked != null) {
-                            deadlineCtrl.text = picked.toIso8601String().split('T').first;
+                            setModalState(() {
+                              selectedDueDate = picked.toIso8601String().split('T').first;
+                            });
                           }
                         },
-                        decoration: InputDecoration(
-                          labelText: 'Deadline',
-                          hintText: 'Pilih tanggal',
-                          suffixIcon: IconButton(
-                            icon: const Icon(Icons.calendar_today_outlined, size: 18),
-                            onPressed: () async {
-                              final picked = await showDatePicker(
-                                context: ctx,
-                                initialDate: DateTime.tryParse(deadlineCtrl.text) ?? DateTime.now(),
-                                firstDate: DateTime(2024),
-                                lastDate: DateTime(2030),
-                              );
-                              if (picked != null) {
-                                deadlineCtrl.text = picked.toIso8601String().split('T').first;
-                              }
-                            },
-                          ),
-                        ),
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: TextField(
-                        controller: hoursCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'Estimasi (Jam)'),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 18),
-                FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppTheme.primary,
-                    minimumSize: const Size.fromHeight(48),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    ],
                   ),
-                  onPressed: () async {
-                    if (titleCtrl.text.trim().isEmpty) return;
-                    await ref.read(teamlyProvider.notifier).createTask(
-                          title: titleCtrl.text.trim(),
-                          description: descCtrl.text.trim(),
-                          status: status,
-                          priority: priority,
-                          deadline: deadlineCtrl.text.trim(),
-                          estimatedHours: double.tryParse(hoursCtrl.text.trim()) ?? 4,
-                          assigneeId: assigneeId,
-                          category: category,
-                          timeSlot: timeSlot,
+                  const SizedBox(height: 24),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppTheme.primary,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    onPressed: () async {
+                      final title = summaryCtrl.text.trim();
+                      if (title.isEmpty) return;
+                      await ref.read(teamlyProvider.notifier).createTask(
+                            title: title,
+                            status: selectedStatus,
+                            priority: selectedPriority,
+                            deadline: selectedDueDate,
+                            assigneeId: selectedAssigneeId,
+                          );
+                      if (ctx.mounted) Navigator.pop(ctx);
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Tugas "$title" berhasil ditambahkan!')),
                         );
-                    if (ctx.mounted) Navigator.pop(ctx);
-                  },
-                  child: const Text('Simpan Tugas', style: TextStyle(fontWeight: FontWeight.w700)),
-                ),
-              ],
+                      }
+                    },
+                    child: const Text('Simpan Tugas', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }
 
   void _showTaskDetailSheet(BuildContext context, WidgetRef ref, TaskModel task) {
-    ref.read(teamlyProvider.notifier).loadTaskComments(task);
-    final isLeader = ref.read(teamlyProvider).isProjectLeader;
-    final members = ref.read(teamlyProvider).currentMembers;
     final titleCtrl = TextEditingController(text: task.title);
     final descCtrl = TextEditingController(text: task.description);
-    final deadlineCtrl = TextEditingController(text: task.deadline ?? '');
     final commentCtrl = TextEditingController();
-    String status = task.status;
-    String priority = task.priority;
-    int? assigneeId = members.any((m) => m.id == task.assigneeId) ? task.assigneeId : null;
+    final subtaskCtrl = TextEditingController();
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      showDragHandle: true,
       backgroundColor: AppTheme.surface,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) => Padding(
-          padding: EdgeInsets.fromLTRB(20, 4, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text('Detail & Edit Tugas', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-                    if (isLeader)
-                      IconButton(
-                        icon: const Icon(Icons.delete_outline_rounded, color: AppTheme.danger),
-                        onPressed: () async {
-                          if (!ensureAuthenticated(context, ref, 'menghapus tugas')) return;
-                          Navigator.pop(ctx);
-                          await ref.read(teamlyProvider.notifier).deleteTask(task);
-                        },
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: 'Judul Tugas')),
-                const SizedBox(height: 10),
-                TextField(controller: descCtrl, maxLines: 2, decoration: const InputDecoration(labelText: 'Deskripsi')),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: status,
-                        decoration: const InputDecoration(labelText: 'Status'),
-                        items: const [
-                          DropdownMenuItem(value: 'todo', child: Text('Belum Mulai')),
-                          DropdownMenuItem(value: 'doing', child: Text('Dikerjakan')),
-                          DropdownMenuItem(value: 'review', child: Text('Review')),
-                          DropdownMenuItem(value: 'done', child: Text('Selesai')),
-                        ],
-                        onChanged: (v) => setModalState(() => status = v ?? status),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: priority,
-                        decoration: const InputDecoration(labelText: 'Prioritas'),
-                        items: const [
-                          DropdownMenuItem(value: 'high', child: Text('Tinggi')),
-                          DropdownMenuItem(value: 'medium', child: Text('Sedang')),
-                          DropdownMenuItem(value: 'low', child: Text('Rendah')),
-                        ],
-                        onChanged: (v) => setModalState(() => priority = v ?? priority),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<int?>(
-                  initialValue: assigneeId,
-                  decoration: const InputDecoration(labelText: 'Penanggung Jawab'),
-                  items: [
-                    const DropdownMenuItem<int?>(value: null, child: Text('Unassigned')),
-                    ...members.map((m) => DropdownMenuItem<int?>(value: m.id, child: Text(m.name))),
-                  ],
-                  onChanged: isLeader ? (v) => setModalState(() => assigneeId = v) : null,
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: deadlineCtrl,
-                  readOnly: true,
-                  onTap: !isLeader
-                      ? null
-                      : () async {
-                          final picked = await showDatePicker(
-                            context: ctx,
-                            initialDate: DateTime.tryParse(deadlineCtrl.text) ?? DateTime.now(),
-                            firstDate: DateTime(2024),
-                            lastDate: DateTime(2030),
-                          );
-                          if (picked != null) {
-                            setModalState(() {
-                              deadlineCtrl.text = picked.toIso8601String().split('T').first;
-                            });
-                          }
-                        },
-                  decoration: InputDecoration(
-                    labelText: 'Deadline',
-                    hintText: 'Pilih tanggal deadline',
-                    suffixIcon: !isLeader
-                        ? null
-                        : Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (deadlineCtrl.text.isNotEmpty)
-                                IconButton(
-                                  icon: const Icon(Icons.close_rounded, size: 18),
-                                  onPressed: () => setModalState(() => deadlineCtrl.clear()),
-                                ),
-                              IconButton(
-                                icon: const Icon(Icons.calendar_today_outlined, size: 18),
-                                onPressed: () async {
-                                  final picked = await showDatePicker(
-                                    context: ctx,
-                                    initialDate: DateTime.tryParse(deadlineCtrl.text) ?? DateTime.now(),
-                                    firstDate: DateTime(2024),
-                                    lastDate: DateTime(2030),
-                                  );
-                                  if (picked != null) {
-                                    setModalState(() {
-                                      deadlineCtrl.text = picked.toIso8601String().split('T').first;
-                                    });
-                                  }
-                                },
-                              ),
-                            ],
-                          ),
-                  ),
-                ),
-                if (!isLeader) ...[
-                  const SizedBox(height: 10),
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: AppTheme.primaryLight,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Text(
-                      'Sebagai Member, Anda dapat mengubah status tugas & mengirim feedback.',
-                      style: TextStyle(fontSize: 12, color: AppTheme.primaryDark),
+        builder: (ctx, setDetailState) {
+          final liveTask = ref.watch(teamlyProvider).allTasks.firstWhere((t) => t.id == task.id, orElse: () => task);
+          final isLeader = ref.watch(teamlyProvider).isProjectLeader;
+
+          return DraggableScrollableSheet(
+            initialChildSize: 0.88,
+            minChildSize: 0.5,
+            maxChildSize: 0.95,
+            expand: false,
+            builder: (ctx, scrollController) => Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: ListView(
+                controller: scrollController,
+                children: [
+                  const SizedBox(height: 8),
+                  // Drag Handle
+                  Center(
+                    child: Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(color: AppTheme.borderStrong, borderRadius: BorderRadius.circular(2)),
                     ),
                   ),
-                ],
-                const SizedBox(height: 14),
-                FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppTheme.primary,
-                    minimumSize: const Size.fromHeight(46),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  onPressed: () async {
-                    if (!ensureAuthenticated(context, ref, 'mengedit tugas')) return;
-                    MemberModel? assigned;
-                    for (final m in members) {
-                      if (m.id == assigneeId) assigned = m;
-                    }
-                    final err = await ref.read(teamlyProvider.notifier).updateTask(
-                          task.copyWith(
-                            title: titleCtrl.text.trim(),
-                            description: descCtrl.text.trim(),
-                            status: status,
-                            priority: priority,
-                            deadline: deadlineCtrl.text.trim(),
-                            clearDeadline: deadlineCtrl.text.trim().isEmpty,
-                            assigneeId: assigneeId,
-                            clearAssignee: assigneeId == null,
-                            assigneeName: assigned?.name ?? 'Unassigned',
-                          ),
-                        );
-                    if (ctx.mounted) Navigator.pop(ctx);
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(err ?? 'Perubahan tugas berhasil disimpan!'),
-                          backgroundColor: err != null ? AppTheme.danger : null,
-                        ),
-                      );
-                    }
-                  },
-                  child: const Text('Simpan Perubahan', style: TextStyle(fontWeight: FontWeight.w700)),
-                ),
-                const SizedBox(height: 18),
-                const Divider(),
-                const SizedBox(height: 8),
-                const Text('Feedback & Komentar', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-                const SizedBox(height: 8),
-                if (task.comments.isEmpty)
-                  const Text('Belum ada komentar.', style: TextStyle(color: AppTheme.muted, fontSize: 12.5))
-                else
-                  ...task.comments.map((c) => Container(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        padding: const EdgeInsets.all(10),
+                  const SizedBox(height: 12),
+                  // Header
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                         decoration: BoxDecoration(
-                          color: AppTheme.canvas,
-                          borderRadius: BorderRadius.circular(10),
+                          color: AppTheme.primaryLight,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: AppTheme.primaryBorder),
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(c.author, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
-                                Text(c.time, style: const TextStyle(color: AppTheme.muted, fontSize: 11)),
+                        child: Text(
+                          liveTask.issueKey,
+                          style: const TextStyle(color: AppTheme.primaryDark, fontWeight: FontWeight.w800, fontSize: 11),
+                        ),
+                      ),
+                      const Spacer(),
+                      // Status Dropdown
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: AppTheme.primaryLight,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: AppTheme.primaryBorder),
+                        ),
+                        child: DropdownButtonHideUnderline(
+                          child: DropdownButton<String>(
+                            value: liveTask.status,
+                            icon: const Icon(Icons.keyboard_arrow_down_rounded, color: AppTheme.primaryDark, size: 16),
+                            style: const TextStyle(color: AppTheme.primaryDark, fontWeight: FontWeight.w700, fontSize: 12),
+                            items: _columns.map((c) => DropdownMenuItem(value: c.$1, child: Text(c.$2))).toList(),
+                            onChanged: (newStatus) {
+                              if (newStatus != null) {
+                                ref.read(teamlyProvider.notifier).changeTaskStatus(liveTask, newStatus);
+                                setDetailState(() {});
+                              }
+                            },
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      if (isLeader)
+                        IconButton(
+                          tooltip: 'Hapus Tugas',
+                          icon: const Icon(Icons.delete_outline_rounded, color: AppTheme.danger, size: 20),
+                          onPressed: () {
+                            ref.read(teamlyProvider.notifier).deleteTask(liveTask);
+                            Navigator.pop(ctx);
+                          },
+                        ),
+                      IconButton(
+                        icon: const Icon(Icons.close_rounded, color: AppTheme.muted),
+                        onPressed: () => Navigator.pop(ctx),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  // Title
+                  TextField(
+                    controller: titleCtrl,
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppTheme.ink),
+                    decoration: const InputDecoration(
+                      hintText: 'Judul tugas...',
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                    onSubmitted: (v) {
+                      if (v.trim().isNotEmpty) {
+                        ref.read(teamlyProvider.notifier).updateTask(liveTask.copyWith(title: v.trim()));
+                      }
+                    },
+                  ),
+                  const Divider(color: AppTheme.borderSubtle, height: 20),
+                  // Description
+                  const Text('Deskripsi Tugas', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.ink)),
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: descCtrl,
+                    maxLines: 3,
+                    style: const TextStyle(fontSize: 13, color: AppTheme.ink),
+                    decoration: InputDecoration(
+                      hintText: 'Tambahkan deskripsi lengkap tugas...',
+                      filled: true,
+                      fillColor: AppTheme.canvas,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: AppTheme.borderSubtle)),
+                      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: AppTheme.borderSubtle)),
+                    ),
+                    onSubmitted: (v) {
+                      ref.read(teamlyProvider.notifier).updateTask(liveTask.copyWith(description: v));
+                    },
+                  ),
+                  const SizedBox(height: 18),
+                  // Subtasks
+                  Row(
+                    children: [
+                      const Text('Sub-tugas', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.ink)),
+                      const Spacer(),
+                      TextButton.icon(
+                        onPressed: () {
+                          showDialog(
+                            context: context,
+                            builder: (dCtx) => AlertDialog(
+                              backgroundColor: AppTheme.surface,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                              title: const Text('Tambah Sub-tugas', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                              content: TextField(
+                                controller: subtaskCtrl,
+                                autofocus: true,
+                                decoration: const InputDecoration(hintText: 'e.g. Buat unit test atau wireframe'),
+                              ),
+                              actions: [
+                                TextButton(onPressed: () => Navigator.pop(dCtx), child: const Text('Batal')),
+                                FilledButton(
+                                  style: FilledButton.styleFrom(backgroundColor: AppTheme.primary),
+                                  onPressed: () {
+                                    ref.read(teamlyProvider.notifier).addSubtask(liveTask.id, subtaskCtrl.text);
+                                    subtaskCtrl.clear();
+                                    Navigator.pop(dCtx);
+                                  },
+                                  child: const Text('Tambah'),
+                                ),
                               ],
                             ),
-                            const SizedBox(height: 4),
-                            Text(c.text, style: const TextStyle(fontSize: 12.5)),
+                          );
+                        },
+                        icon: const Icon(Icons.add_rounded, size: 16, color: AppTheme.primary),
+                        label: const Text('Tambah Subtask', style: TextStyle(fontSize: 12, color: AppTheme.primaryDark, fontWeight: FontWeight.w700)),
+                      ),
+                    ],
+                  ),
+                  if (liveTask.subtasks.isEmpty)
+                    const Text('Belum ada sub-tugas.', style: TextStyle(fontSize: 12, color: AppTheme.muted))
+                  else
+                    ...liveTask.subtasks.map((st) => CheckboxListTile(
+                          value: st.isDone,
+                          dense: true,
+                          activeColor: AppTheme.primary,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            st.title,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: st.isDone ? AppTheme.subtle : AppTheme.ink,
+                              decoration: st.isDone ? TextDecoration.lineThrough : null,
+                            ),
+                          ),
+                          onChanged: (_) {
+                            ref.read(teamlyProvider.notifier).toggleSubtask(liveTask.id, st.id);
+                          },
+                        )),
+                  const Divider(color: AppTheme.borderSubtle, height: 24),
+                  // Confluence / Google Docs Content
+                  Row(
+                    children: [
+                      const Icon(Icons.description_rounded, color: Color(0xFF4285F4), size: 18),
+                      const SizedBox(width: 8),
+                      const Text('Dokumen Spesifikasi (Google Docs)', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: AppTheme.ink)),
+                      const Spacer(),
+                      TextButton(
+                        onPressed: () {
+                          Clipboard.setData(const ClipboardData(text: 'https://docs.google.com/document/create'));
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Template PRD disalin ke clipboard!')),
+                          );
+                        },
+                        child: const Text('Buka Template', style: TextStyle(color: AppTheme.primaryDark, fontSize: 11.5, fontWeight: FontWeight.w700)),
+                      ),
+                    ],
+                  ),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppTheme.canvas,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: AppTheme.borderSubtle),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.article_outlined, color: AppTheme.primary, size: 20),
+                        const SizedBox(width: 10),
+                        const Expanded(
+                          child: Text(
+                            'Product Requirements & Scope',
+                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppTheme.ink),
+                          ),
+                        ),
+                        OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            side: const BorderSide(color: AppTheme.primaryBorder),
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          ),
+                          onPressed: () {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Membuka dokumen spesifikasi di Google Docs...')),
+                            );
+                          },
+                          child: const Text('Open Doc', style: TextStyle(color: AppTheme.primaryDark, fontSize: 11, fontWeight: FontWeight.w700)),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Divider(color: AppTheme.borderSubtle, height: 24),
+                  // Activity & Comments
+                  const Text('Diskusi & Komentar', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: AppTheme.ink)),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: commentCtrl,
+                    style: const TextStyle(fontSize: 13, color: AppTheme.ink),
+                    decoration: InputDecoration(
+                      hintText: 'Tulis komentar atau update...',
+                      filled: true,
+                      fillColor: AppTheme.canvas,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: AppTheme.borderSubtle)),
+                      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: AppTheme.borderSubtle)),
+                      suffixIcon: IconButton(
+                        icon: const Icon(Icons.send_rounded, color: AppTheme.primary, size: 18),
+                        onPressed: () {
+                          if (commentCtrl.text.trim().isNotEmpty) {
+                            ref.read(teamlyProvider.notifier).addComment(liveTask, commentCtrl.text.trim());
+                            commentCtrl.clear();
+                          }
+                        },
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    children: [
+                      _quickCommentChip('Siapa yang mengerjakan ini?', commentCtrl),
+                      _quickCommentChip('Bisa minta info lebih lanjut?', commentCtrl),
+                      _quickCommentChip('Update status hari ini...', commentCtrl),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  // Comments list
+                  ...liveTask.comments.map((c) => Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            CircleAvatar(
+                              radius: 12,
+                              backgroundColor: AppTheme.primaryLight,
+                              child: Text(
+                                c.author.isNotEmpty ? c.author[0] : 'U',
+                                style: const TextStyle(color: AppTheme.primaryDark, fontSize: 11, fontWeight: FontWeight.w800),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Container(
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: AppTheme.canvas,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: AppTheme.borderSubtle),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text('${c.author} · ${c.time}', style: const TextStyle(color: AppTheme.muted, fontSize: 11)),
+                                    const SizedBox(height: 2),
+                                    Text(c.text, style: const TextStyle(fontSize: 12.5, color: AppTheme.ink)),
+                                  ],
+                                ),
+                              ),
+                            ),
                           ],
                         ),
                       )),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: commentCtrl,
-                        decoration: const InputDecoration(hintText: 'Tulis feedback...', isDense: true),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    IconButton.filled(
-                      style: IconButton.styleFrom(backgroundColor: AppTheme.primary),
-                      icon: const Icon(Icons.send_rounded, size: 18),
-                      onPressed: () {
-                        if (!ensureAuthenticated(context, ref, 'mengirim feedback tugas')) return;
-                        if (commentCtrl.text.trim().isEmpty) return;
-                        ref.read(teamlyProvider.notifier).addComment(task, commentCtrl.text);
-                        Navigator.pop(ctx);
-                      },
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _FilterChip extends StatelessWidget {
-  const _FilterChip({required this.label, required this.selected, required this.onTap});
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: ChoiceChip(
-        label: Text(label, style: const TextStyle(fontSize: 12)),
-        selected: selected,
-        selectedColor: AppTheme.primarySubtle,
-        onSelected: (_) => onTap(),
-      ),
-    );
-  }
-}
-
-class _TaskCard extends StatelessWidget {
-  const _TaskCard({required this.task, required this.onTap, required this.onMoveStatus});
-  final TaskModel task;
-  final VoidCallback onTap;
-  final ValueChanged<int> onMoveStatus;
-
-  Color _prioColor() {
-    switch (task.priority) {
-      case 'high':
-        return AppTheme.danger;
-      case 'low':
-        return AppTheme.success;
-      default:
-        return AppTheme.warning;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final prioColor = _prioColor();
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(15),
-        decoration: BoxDecoration(
-          color: AppTheme.surface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppTheme.borderSubtle),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: prioColor.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(6),
+                  const Divider(color: AppTheme.borderSubtle, height: 24),
+                  // Details section
+                  const Text('Detail Atribut', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: AppTheme.ink)),
+                  const SizedBox(height: 8),
+                  _buildDetailRow(
+                    'Penanggung Jawab',
+                    liveTask.assigneeName,
+                    actionLabel: 'Tugaskan ke saya',
+                    onAction: () {
+                      final me = ref.read(teamlyProvider).user?.name ?? 'Saya';
+                      ref.read(teamlyProvider.notifier).updateTask(liveTask.copyWith(assigneeName: me));
+                    },
                   ),
-                  child: Text(
-                    task.priority.toUpperCase(),
-                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: prioColor),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: AppTheme.canvas,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(task.category, style: const TextStyle(fontSize: 10.5, color: AppTheme.muted)),
-                ),
-                const Spacer(),
-                Text('${task.estimatedHours.toStringAsFixed(0)}j', style: const TextStyle(fontSize: 11, color: AppTheme.muted)),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Text(task.title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
-            if (task.description.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text(task.description, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppTheme.muted, fontSize: 12.5)),
-            ],
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                const Icon(Icons.person_outline_rounded, size: 15, color: AppTheme.muted),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: Text(
-                    task.assigneeName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12, color: AppTheme.muted),
-                  ),
-                ),
-                if (task.deadline != null && task.deadline!.isNotEmpty) ...[
-                  const Icon(Icons.calendar_today_outlined, size: 13, color: AppTheme.muted),
-                  const SizedBox(width: 4),
-                  Text(task.deadline!, style: const TextStyle(fontSize: 11.5, color: AppTheme.muted)),
+                  _buildDetailRow('Prioritas', liveTask.priority.toUpperCase()),
+                  _buildDetailRow('Deadline', liveTask.deadline ?? 'Belum ditentukan'),
+                  _buildDetailRow('Reporter', liveTask.reporter),
+                  const SizedBox(height: 32),
                 ],
-              ],
+              ),
             ),
-            const SizedBox(height: 10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                if (task.status != 'todo')
-                  TextButton.icon(
-                    onPressed: () => onMoveStatus(-1),
-                    icon: const Icon(Icons.arrow_back_rounded, size: 15),
-                    label: const Text('Mundur', style: TextStyle(fontSize: 12)),
-                    style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-                  ),
-                if (task.status != 'done')
-                  TextButton.icon(
-                    onPressed: () => onMoveStatus(1),
-                    icon: const Icon(Icons.arrow_forward_rounded, size: 15),
-                    label: const Text('Lanjut', style: TextStyle(fontSize: 12)),
-                    style: TextButton.styleFrom(
-                      foregroundColor: AppTheme.primaryDark,
-                      visualDensity: VisualDensity.compact,
-                    ),
-                  ),
-              ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildDetailRow(String label, String value, {String? actionLabel, VoidCallback? onAction}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        children: [
+          SizedBox(width: 130, child: Text(label, style: const TextStyle(color: AppTheme.muted, fontSize: 12))),
+          Expanded(child: Text(value, style: const TextStyle(color: AppTheme.ink, fontSize: 12.5, fontWeight: FontWeight.w600))),
+          if (actionLabel != null)
+            TextButton(
+              style: TextButton.styleFrom(padding: EdgeInsets.zero, visualDensity: VisualDensity.compact),
+              onPressed: onAction,
+              child: Text(actionLabel, style: const TextStyle(color: AppTheme.primaryDark, fontSize: 11.5, fontWeight: FontWeight.w700)),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _quickCommentChip(String label, TextEditingController ctrl) {
+    return ActionChip(
+      backgroundColor: AppTheme.canvas,
+      side: const BorderSide(color: AppTheme.borderSubtle),
+      label: Text(label, style: const TextStyle(color: AppTheme.muted, fontSize: 11)),
+      onPressed: () => ctrl.text = label,
+    );
+  }
+
+  Widget _buildEmptyProjectState(BuildContext context, WidgetRef ref) {
+    return const Center(
+      child: Padding(
+        padding: EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.folder_open_rounded, size: 54, color: AppTheme.subtle),
+            SizedBox(height: 12),
+            Text(
+              'Belum ada project aktif',
+              style: TextStyle(color: AppTheme.ink, fontSize: 16, fontWeight: FontWeight.w700),
+            ),
+            SizedBox(height: 6),
+            Text(
+              'Buat project baru atau gunakan fitur Temukan Ide AI untuk mulai bekerja.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppTheme.muted, fontSize: 13),
             ),
           ],
         ),
