@@ -16,10 +16,17 @@ flutter build apk --release \
   --dart-define=TEAMLY_DEMO_MEMBER_PASSWORD='<password-member>'
 ```
 
-Login lokal digunakan sebagai fallback ketika backend tidak dapat dijangkau
-atau merespons dengan error server. Error kredensial dari backend tetap
-ditampilkan dan tidak dialihkan ke login lokal.
+Login dan pendaftaran lokal menjadi fallback ketika backend tidak dapat
+dijangkau, endpoint tidak ditemukan (404), atau backend merespons 5xx. Error
+kredensial (seperti 401) tetap ditampilkan dan tidak dialihkan ke login lokal.
+
+Pendaftaran baru juga dapat dilakukan tanpa backend; akun lokal langsung aktif
+dan password disimpan sebagai hash PBKDF2. Akun baru menjadi Project Manager
+untuk project yang dibuatnya.
 
 SQLite menyimpan workspace bersama pada instalasi/perangkat yang sama, sehingga
 perubahan terlihat saat berganti akun di perangkat tersebut. Tanpa backend,
 data tidak tersinkron otomatis ke perangkat lain.
+
+Tautan Google Docs disimpan secara lokal, tetapi membuka dan mengedit dokumen
+Google tetap memerlukan internet serta akun Google yang memiliki akses.

@@ -30,7 +30,8 @@ class AuthRepository {
     String? demoManagerPassword,
     String? demoMemberPassword,
   })  : _localDatabase = localDatabase ?? SqliteTeamlyLocalDatabase(),
-        _demoManagerPassword = demoManagerPassword ?? _configuredManagerPassword,
+        _demoManagerPassword =
+            demoManagerPassword ?? _configuredManagerPassword,
         _demoMemberPassword = demoMemberPassword ?? _configuredMemberPassword;
 
   static const _configuredManagerPassword =
@@ -57,11 +58,22 @@ class AuthRepository {
     try {
       return await login(email: email, password: password);
     } on DioException catch (error) {
-      final statusCode = error.response?.statusCode;
-      final backendUnavailable =
-          error.response == null || (statusCode != null && statusCode >= 500);
-      if (!backendUnavailable || !isDemoEmail(email)) rethrow;
-      return loginDemo(email: email, password: password);
+      if (!_isBackendUnavailable(error)) rethrow;
+      if (isDemoEmail(email)) {
+        return loginDemo(email: email, password: password);
+      }
+
+      final user =
+          await _localDatabase.authenticateLocalAccount(email, password);
+      if (user == null) {
+        throw const FormatException(
+          'Email atau kata sandi akun lokal tidak valid.',
+        );
+      }
+      final token = 'local_account_${user.id}';
+      await _storage.save(token);
+      await _storage.saveUser(user.toJson());
+      return AuthResult(token: token, user: user);
     }
   }
 
@@ -97,7 +109,8 @@ class AuthRepository {
     return AuthResult(token: token, user: user);
   }
 
-  Future<AuthResult> login({required String email, required String password}) async {
+  Future<AuthResult> login(
+      {required String email, required String password}) async {
     final response = await _client.dio.post('/api/auth/login', data: {
       'email': email.trim().toLowerCase(),
       'password': password,
@@ -116,29 +129,58 @@ class AuthRepository {
     required String email,
     required String password,
   }) async {
-    final response = await _client.dio.post('/api/auth/register', data: {
-      'name': name.trim(),
-      'email': email.trim().toLowerCase(),
-      'password': password,
-    });
-    final data = response.data as Map<String, dynamic>;
-    final msg = (data['message'] ?? 'Akun berhasil dibuat.').toString();
-    final requiresVerification = data['requires_verification'] as bool? ?? false;
-    final token = data['access_token']?.toString();
-    final userMap = data['user'];
+    try {
+      final response = await _client.dio.post('/api/auth/register', data: {
+        'name': name.trim(),
+        'email': email.trim().toLowerCase(),
+        'password': password,
+      });
+      final data = response.data as Map<String, dynamic>;
+      final msg = (data['message'] ?? 'Akun berhasil dibuat.').toString();
+      final requiresVerification =
+          data['requires_verification'] as bool? ?? false;
+      final token = data['access_token']?.toString();
+      final userMap = data['user'];
 
-    if (!requiresVerification && token != null && token.isNotEmpty && userMap is Map<String, dynamic>) {
-      final user = UserModel.fromJson(userMap);
+      if (!requiresVerification &&
+          token != null &&
+          token.isNotEmpty &&
+          userMap is Map<String, dynamic>) {
+        final user = UserModel.fromJson(userMap);
+        await _storage.save(token);
+        await _storage.saveUser(user.toJson());
+        return RegisterResult(
+          message: msg,
+          requiresVerification: false,
+          auth: AuthResult(token: token, user: user),
+        );
+      }
+
+      return RegisterResult(message: msg, requiresVerification: true);
+    } on DioException catch (error) {
+      if (!_isBackendUnavailable(error)) rethrow;
+      final user = await _localDatabase.registerLocalAccount(
+        name: name,
+        email: email,
+        password: password,
+      );
+      final token = 'local_account_${user.id}';
       await _storage.save(token);
       await _storage.saveUser(user.toJson());
       return RegisterResult(
-        message: msg,
+        message:
+            'Akun berhasil dibuat dan disimpan di perangkat ini. Login lokal siap digunakan.',
         requiresVerification: false,
         auth: AuthResult(token: token, user: user),
       );
     }
+  }
 
-    return RegisterResult(message: msg, requiresVerification: true);
+  bool _isBackendUnavailable(DioException error) {
+    final statusCode = error.response?.statusCode;
+    return error.response == null ||
+        statusCode == 404 ||
+        (statusCode != null && statusCode >= 500);
   }
 
   Future<AuthResult> verifyEmail({
@@ -161,12 +203,14 @@ class AuthRepository {
     required String email,
     required String password,
   }) async {
-    final response = await _client.dio.post('/api/auth/verification/resend', data: {
+    final response =
+        await _client.dio.post('/api/auth/verification/resend', data: {
       'email': email.trim().toLowerCase(),
       'password': password,
     });
     final data = response.data as Map<String, dynamic>;
-    return (data['message'] ?? 'Kode verifikasi baru telah dikirim.').toString();
+    return (data['message'] ?? 'Kode verifikasi baru telah dikirim.')
+        .toString();
   }
 
   Future<UserModel> me() async {

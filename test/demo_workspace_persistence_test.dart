@@ -101,5 +101,28 @@ void main() {
         managerState.currentTasks.first.title, 'Task title saved by manager');
     expect(managerState.currentTasks.first.comments.single.text,
         'Feedback anggota');
+
+    final localAccount = await database.registerLocalAccount(
+      name: 'Local Manager',
+      email: 'local.manager@example.com',
+      password: 'local-test-password',
+    );
+    final localToken = 'local_account_${localAccount.id}';
+    await notifier.setAuthenticatedSession(localToken, localAccount);
+    await notifier.createProject(name: 'Local SQLite Project');
+
+    await notifier.setAuthenticatedSession(manager.token, manager.user);
+    expect(
+      container.read(teamlyProvider).projects,
+      hasLength(1),
+    );
+    await notifier.setAuthenticatedSession(localToken, localAccount);
+    expect(
+      container
+          .read(teamlyProvider)
+          .projects
+          .map((project) => project.name),
+      contains('Local SQLite Project'),
+    );
   });
 }

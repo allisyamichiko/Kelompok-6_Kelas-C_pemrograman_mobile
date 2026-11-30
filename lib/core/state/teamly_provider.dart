@@ -87,6 +87,8 @@ class TeamlyState {
       !token!.startsWith('admin_token_') &&
       !token!.startsWith('local_');
   bool get isDemoSession => token?.startsWith('local_demo_') ?? false;
+  bool get isLocalAccountSession =>
+      token?.startsWith('local_account_') ?? false;
 
   ProjectModel? get currentProject {
     if (projects.isEmpty) return null;
@@ -299,6 +301,8 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
           !token.startsWith('admin_token_') &&
           !token.startsWith('local_');
       final hasDemoSession = token?.startsWith('local_demo_') ?? false;
+      final hasLocalAccountSession =
+          token?.startsWith('local_account_') ?? false;
 
       var projects = <ProjectModel>[];
       var tasks = <TaskModel>[];
@@ -307,10 +311,12 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
       var notifications = _defaultNotifications();
       int? activePid;
 
-      if (hasRealSession || hasDemoSession) {
+      if (hasRealSession || hasDemoSession || hasLocalAccountSession) {
         final cache = hasDemoSession
             ? await _localDatabase.readDemoWorkspace()
-            : await _storage.readWorkspaceCache();
+            : hasLocalAccountSession && user != null
+                ? await _localDatabase.readLocalWorkspace(user.id)
+                : await _storage.readWorkspaceCache();
         if (cache != null) {
           projects = (cache['projects'] as List?)
                   ?.whereType<Map<String, dynamic>>()
@@ -384,6 +390,8 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
     };
     if (state.isDemoSession) {
       await _localDatabase.saveDemoWorkspace(workspace);
+    } else if (state.isLocalAccountSession && state.user != null) {
+      await _localDatabase.saveLocalWorkspace(state.user!.id, workspace);
     } else {
       await _storage.saveWorkspaceCache(workspace);
     }
@@ -606,46 +614,63 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
 
   Future<void> setAuthenticatedSession(String token, UserModel user) async {
     final isDemoSession = token.startsWith('local_demo_');
-    final cachedDemoWorkspace =
-        isDemoSession ? await _localDatabase.readDemoWorkspace() : null;
-    final demoWorkspace = cachedDemoWorkspace ?? _defaultDemoWorkspace();
-    final projects = (demoWorkspace['projects'] as List)
+    final isLocalAccountSession = token.startsWith('local_account_');
+    final cachedWorkspace = isDemoSession
+        ? await _localDatabase.readDemoWorkspace()
+        : isLocalAccountSession
+            ? await _localDatabase.readLocalWorkspace(user.id)
+            : null;
+    final workspace = cachedWorkspace ??
+        (isDemoSession
+            ? _defaultDemoWorkspace()
+            : {
+                'projects': <Map<String, dynamic>>[],
+                'tasks': <Map<String, dynamic>>[],
+                'members': <Map<String, dynamic>>[],
+                'docs': <Map<String, dynamic>>[],
+                'notifications': <Map<String, dynamic>>[],
+              });
+    final hasLocalWorkspace = isDemoSession || isLocalAccountSession;
+    final projects = (workspace['projects'] as List)
         .whereType<Map<String, dynamic>>()
         .map(ProjectModel.fromJson)
         .toList();
-    final tasks = (demoWorkspace['tasks'] as List)
+    final tasks = (workspace['tasks'] as List)
         .whereType<Map<String, dynamic>>()
         .map(TaskModel.fromJson)
         .toList();
-    final members = (demoWorkspace['members'] as List)
+    final members = (workspace['members'] as List)
         .whereType<Map<String, dynamic>>()
         .map(MemberModel.fromJson)
         .toList();
-    final docs = (demoWorkspace['docs'] as List)
+    final docs = (workspace['docs'] as List)
         .whereType<Map<String, dynamic>>()
         .map(ProjectDocModel.fromJson)
         .toList();
-    final notifications = (demoWorkspace['notifications'] as List)
+    final notifications = (workspace['notifications'] as List)
         .whereType<Map<String, dynamic>>()
         .map(NotificationItem.fromJson)
         .toList();
     final activeProjectId =
-        (demoWorkspace['active_project_id'] as num?)?.toInt();
+        (workspace['active_project_id'] as num?)?.toInt();
 
     state = TeamlyState(
       initialized: true,
       token: token,
       user: user,
-      projects: isDemoSession ? projects : const [],
-      activeProjectId: isDemoSession ? activeProjectId : null,
-      allTasks: isDemoSession ? tasks : const [],
-      allMembers: isDemoSession ? members : const [],
-      allDocs: isDemoSession ? docs : const [],
-      notifications: isDemoSession ? notifications : _defaultNotifications(),
+      projects: hasLocalWorkspace ? projects : const [],
+      activeProjectId: hasLocalWorkspace ? activeProjectId : null,
+      allTasks: hasLocalWorkspace ? tasks : const [],
+      allMembers: hasLocalWorkspace ? members : const [],
+      allDocs: hasLocalWorkspace ? docs : const [],
+      notifications:
+          hasLocalWorkspace ? notifications : _defaultNotifications(),
     );
-    if (!isDemoSession) await _storage.clearWorkspaceCache();
+    if (!isDemoSession && !isLocalAccountSession) {
+      await _storage.clearWorkspaceCache();
+    }
     await _authRepo.saveLocalSession(token, user);
-    if (isDemoSession && cachedDemoWorkspace == null) {
+    if (isDemoSession && cachedWorkspace == null) {
       await _persistCache();
     }
     if (state.isRealJwt) {
@@ -850,30 +875,9 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
       colorHex: '#F97316',
     );
 
-    final defaultPrd = ProjectDocModel(
-      id: 'doc_${tempId}_1',
-      projectId: tempId,
-      title: 'Product Requirements Document (PRD)',
-      url:
-          'https://docs.google.com/document/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/edit?usp=sharing',
-      author: state.user?.name ?? 'nahda',
-      updatedAt: 'Baru saja',
-      type: 'google_doc',
-    );
-    final defaultArch = ProjectDocModel(
-      id: 'doc_${tempId}_2',
-      projectId: tempId,
-      title: 'Software Architecture & Tech Stack',
-      url: 'https://docs.google.com/document/create',
-      author: state.user?.name ?? 'nahda',
-      updatedAt: 'Baru saja',
-      type: 'template',
-    );
-
     state = state.copyWith(
       projects: [newProj, ...state.projects],
       allMembers: [leadMember, ...state.allMembers],
-      allDocs: [defaultPrd, defaultArch, ...state.allDocs],
       activeProjectId: tempId,
       simulatedRole: 'leader',
     );

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as path;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:teamly_flutter/core/network/api_client.dart';
 import 'package:teamly_flutter/core/storage/teamly_local_database.dart';
@@ -28,6 +29,54 @@ class _MemoryTokenStorage extends TokenStorage {
 void main() {
   setUpAll(sqfliteFfiInit);
 
+  test('upgrades an existing v1 database before registering local accounts',
+      () async {
+    final directory = await Directory.systemTemp.createTemp('teamly-v1-test');
+    final legacyDatabase = await databaseFactoryFfi.openDatabase(
+      path.join(directory.path, 'teamly.db'),
+      options: OpenDatabaseOptions(
+        version: 1,
+        onCreate: (db, _) async {
+          await db.execute('''
+            CREATE TABLE demo_accounts (
+              id INTEGER PRIMARY KEY,
+              name TEXT NOT NULL,
+              email TEXT NOT NULL UNIQUE,
+              role TEXT NOT NULL
+            )
+          ''');
+          await db.execute('''
+            CREATE TABLE workspace_cache (
+              cache_key TEXT PRIMARY KEY,
+              payload TEXT NOT NULL
+            )
+          ''');
+        },
+      ),
+    );
+    await legacyDatabase.close();
+
+    final database = SqliteTeamlyLocalDatabase(
+      factory: databaseFactoryFfi,
+      databasePathProvider: () async => directory.path,
+    );
+    addTearDown(() async {
+      await database.close();
+      await directory.delete(recursive: true);
+    });
+
+    final user = await database.registerLocalAccount(
+      name: 'Upgraded User',
+      email: 'upgraded@example.com',
+      password: 'upgrade-test-password',
+    );
+    final authenticated = await database.authenticateLocalAccount(
+      'upgraded@example.com',
+      'upgrade-test-password',
+    );
+    expect(authenticated?.id, user.id);
+  });
+
   test('SQLite seeds demo accounts with manager/member roles and persists data',
       () async {
     final directory = await Directory.systemTemp.createTemp('teamly-db-test');
@@ -48,7 +97,9 @@ void main() {
     expect(manager?.id, 2);
     expect(manager?.role, 'Project Manager');
 
-    await database.saveDemoWorkspace({'projects': ['persisted']});
+    await database.saveDemoWorkspace({
+      'projects': ['persisted']
+    });
     final reopenedDatabase = SqliteTeamlyLocalDatabase(
       factory: databaseFactoryFfi,
       databasePathProvider: () async => directory.path,
@@ -56,8 +107,23 @@ void main() {
     addTearDown(reopenedDatabase.close);
     expect(
       await reopenedDatabase.readDemoWorkspace(),
-      {'projects': ['persisted']},
+      {
+        'projects': ['persisted']
+      },
     );
+
+    await reopenedDatabase.saveLocalWorkspace(101, {
+      'projects': ['first-account'],
+    });
+    await reopenedDatabase.saveLocalWorkspace(102, {
+      'projects': ['second-account'],
+    });
+    expect(await reopenedDatabase.readLocalWorkspace(101), {
+      'projects': ['first-account'],
+    });
+    expect(await reopenedDatabase.readLocalWorkspace(102), {
+      'projects': ['second-account'],
+    });
   });
 
   test('demo credentials only fall back when the backend is unavailable',
@@ -75,15 +141,15 @@ void main() {
 
     final api = ApiClient(tokenStorage: storage)
       ..dio.interceptors.add(
-        InterceptorsWrapper(
-          onRequest: (options, handler) => handler.reject(
-            DioException(
-              requestOptions: options,
-              type: DioExceptionType.connectionError,
+            InterceptorsWrapper(
+              onRequest: (options, handler) => handler.reject(
+                DioException(
+                  requestOptions: options,
+                  type: DioExceptionType.connectionError,
+                ),
+              ),
             ),
-          ),
-        ),
-      );
+          );
     final repository = AuthRepository(
       api,
       storage,
@@ -106,12 +172,64 @@ void main() {
     expect(member.user.role, 'Frontend Developer');
     expect(member.token, 'local_demo_1');
 
+    final registration = await repository.register(
+      name: 'Local Project Manager',
+      email: 'local.manager@example.com',
+      password: 'local-test-password',
+    );
+    expect(registration.requiresVerification, isFalse);
+    expect(registration.auth?.user.role, 'Project Manager');
+    expect(registration.auth?.token, startsWith('local_account_'));
+
+    final localLogin = await repository.loginWithOfflineDemoFallback(
+      email: 'local.manager@example.com',
+      password: 'local-test-password',
+    );
+    expect(localLogin.user.email, 'local.manager@example.com');
+
     await expectLater(
       repository.loginDemo(
         email: 'admin@teamly.com',
         password: 'incorrect',
       ),
       throwsA(isA<FormatException>()),
+    );
+    await expectLater(
+      repository.loginWithOfflineDemoFallback(
+        email: 'local.manager@example.com',
+        password: 'incorrect',
+      ),
+      throwsA(isA<FormatException>()),
+    );
+
+    final unauthorizedApi = ApiClient(tokenStorage: storage)
+      ..dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) => handler.reject(
+            DioException(
+              requestOptions: options,
+              response: Response(
+                requestOptions: options,
+                statusCode: 401,
+              ),
+              type: DioExceptionType.badResponse,
+            ),
+          ),
+        ),
+      );
+    final unauthorizedRepository = AuthRepository(
+      unauthorizedApi,
+      storage,
+      localDatabase: database,
+      demoManagerPassword: 'manager-test-password',
+      demoMemberPassword: 'member-test-password',
+    );
+    await expectLater(
+      unauthorizedRepository.loginWithOfflineDemoFallback(
+        email: 'admin@teamly.com',
+        password: 'manager-test-password',
+      ),
+      throwsA(isA<DioException>()),
     );
   });
 }

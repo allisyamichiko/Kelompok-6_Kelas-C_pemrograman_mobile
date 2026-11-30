@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../core/state/teamly_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/models/teamly_models.dart';
@@ -757,12 +758,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> with SingleTickerProv
                     ),
                     IconButton(
                       tooltip: 'Buka di Google Docs',
-                      onPressed: () {
-                        Clipboard.setData(ClipboardData(text: doc.url));
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('Tautan Google Docs disalin: ${doc.url}')),
-                        );
-                      },
+                      onPressed: () => _openGoogleDocs(context, doc.url),
                       icon: const Icon(Icons.open_in_new_rounded, color: AppTheme.primary, size: 20),
                     ),
                     if (isLeader)
@@ -822,11 +818,41 @@ class _TasksScreenState extends ConsumerState<TasksScreen> with SingleTickerProv
     );
   }
 
+  Future<void> _openGoogleDocs(BuildContext context, String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        (uri.host != 'docs.google.com' && uri.host != 'drive.google.com')) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Tautan Google Docs tidak valid.')),
+      );
+      return;
+    }
+
+    try {
+      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!opened && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Google Docs tidak dapat dibuka di perangkat ini.'),
+          ),
+        );
+      }
+    } on PlatformException {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Gagal membuka Google Docs. Periksa browser atau aplikasi Docs.'),
+        ),
+      );
+    }
+  }
+
   void _showAddDocDialog(BuildContext context, WidgetRef ref, int projectId) {
     final titleCtrl = TextEditingController();
-    final urlCtrl = TextEditingController(text: 'https://docs.google.com/document/d/');
+    final urlCtrl = TextEditingController();
 
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppTheme.surface,
@@ -859,13 +885,28 @@ class _TasksScreenState extends ConsumerState<TasksScreen> with SingleTickerProv
           ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: AppTheme.primary),
-            onPressed: () {
-              if (titleCtrl.text.trim().isEmpty) return;
-              ref.read(teamlyProvider.notifier).addProjectDoc(
+            onPressed: () async {
+              final title = titleCtrl.text.trim();
+              final url = urlCtrl.text.trim();
+              final uri = Uri.tryParse(url);
+              if (title.isEmpty ||
+                  uri == null ||
+                  uri.scheme != 'https' ||
+                  (uri.host != 'docs.google.com' &&
+                      uri.host != 'drive.google.com')) {
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  const SnackBar(
+                    content: Text('Isi judul dan tautan Google Docs yang valid.'),
+                  ),
+                );
+                return;
+              }
+              await ref.read(teamlyProvider.notifier).addProjectDoc(
                     projectId: projectId,
-                    title: titleCtrl.text.trim(),
-                    url: urlCtrl.text.trim(),
+                    title: title,
+                    url: url,
                   );
+              if (!ctx.mounted) return;
               Navigator.pop(ctx);
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(content: Text('Dokumen Google Docs berhasil ditautkan!')),
@@ -875,7 +916,10 @@ class _TasksScreenState extends ConsumerState<TasksScreen> with SingleTickerProv
           ),
         ],
       ),
-    );
+    ).whenComplete(() {
+      titleCtrl.dispose();
+      urlCtrl.dispose();
+    });
   }
 
   void _showCreateIssueModal(BuildContext context, WidgetRef ref, {String initialStatus = 'todo'}) {
@@ -1307,12 +1351,10 @@ class _TasksScreenState extends ConsumerState<TasksScreen> with SingleTickerProv
                       const Text('Dokumen Spesifikasi (Google Docs)', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: AppTheme.ink)),
                       const Spacer(),
                       TextButton(
-                        onPressed: () {
-                          Clipboard.setData(const ClipboardData(text: 'https://docs.google.com/document/create'));
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Template PRD disalin ke clipboard!')),
-                          );
-                        },
+                        onPressed: () => _openGoogleDocs(
+                          context,
+                          'https://docs.google.com/document/create',
+                        ),
                         child: const Text('Buka Template', style: TextStyle(color: AppTheme.primaryDark, fontSize: 11.5, fontWeight: FontWeight.w700)),
                       ),
                     ],
@@ -1340,9 +1382,14 @@ class _TasksScreenState extends ConsumerState<TasksScreen> with SingleTickerProv
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                           ),
                           onPressed: () {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Membuka dokumen spesifikasi di Google Docs...')),
-                            );
+                            final projectDocs =
+                                ref.read(teamlyProvider).currentDocs;
+                            final url = liveTask.linkedDocs.isNotEmpty
+                                ? liveTask.linkedDocs.first.url
+                                : projectDocs.isNotEmpty
+                                    ? projectDocs.first.url
+                                    : 'https://docs.google.com/document/create';
+                            _openGoogleDocs(context, url);
                           },
                           child: const Text('Open Doc', style: TextStyle(color: AppTheme.primaryDark, fontSize: 11, fontWeight: FontWeight.w700)),
                         ),

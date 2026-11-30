@@ -54,11 +54,33 @@ class _MemoryTeamlyLocalDatabase implements TeamlyLocalDatabase {
   Future<UserModel?> getDemoAccount(String email) async => null;
 
   @override
+  Future<UserModel?> authenticateLocalAccount(
+          String email, String password) async =>
+      null;
+
+  @override
+  Future<UserModel> registerLocalAccount({
+    required String name,
+    required String email,
+    required String password,
+  }) =>
+      throw UnimplementedError();
+
+  @override
   Future<Map<String, dynamic>?> readDemoWorkspace() async => workspace;
 
   @override
   Future<void> saveDemoWorkspace(Map<String, dynamic> value) async =>
       workspace = value;
+
+  @override
+  Future<Map<String, dynamic>?> readLocalWorkspace(int userId) async => null;
+
+  @override
+  Future<void> saveLocalWorkspace(
+    int userId,
+    Map<String, dynamic> value,
+  ) async {}
 }
 
 Future<ProviderContainer> _managerContainer(WidgetTester tester) async {
@@ -114,6 +136,7 @@ void main() {
       container.read(teamlyProvider).projects.map((project) => project.name),
       contains('Project Dashboard Baru'),
     );
+    expect(container.read(teamlyProvider).currentDocs, isEmpty);
   });
 
   testWidgets('projects page creation closes without framework errors',
@@ -138,6 +161,7 @@ void main() {
       container.read(teamlyProvider).projects.map((project) => project.name),
       contains('Project Baru'),
     );
+    expect(container.read(teamlyProvider).currentDocs, isEmpty);
   });
 }
 
