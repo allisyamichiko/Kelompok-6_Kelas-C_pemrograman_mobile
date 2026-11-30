@@ -23,17 +23,26 @@ class DashboardScreen extends ConsumerWidget {
     final members = state.currentMembers;
 
     final todoCount = tasks.where((t) => t.status == 'todo').length;
-    final activeCount = tasks.where((t) => t.status == 'doing' || t.status == 'review').length;
+    final activeCount =
+        tasks.where((t) => t.status == 'doing' || t.status == 'review').length;
     final reviewCount = tasks.where((t) => t.status == 'review').length;
     final doneCount = tasks.where((t) => t.status == 'done').length;
-    final highCount = tasks.where((t) => t.priority == 'high' && t.status != 'done').length;
+    final highCount =
+        tasks.where((t) => t.priority == 'high' && t.status != 'done').length;
     final today = DateTime.now().toIso8601String().split('T').first;
     final overdueCount = tasks
-        .where((t) => t.deadline != null && t.deadline!.isNotEmpty && t.deadline!.compareTo(today) < 0 && t.status != 'done')
+        .where((t) =>
+            t.deadline != null &&
+            t.deadline!.isNotEmpty &&
+            t.deadline!.compareTo(today) < 0 &&
+            t.status != 'done')
         .length;
     final progress = tasks.isEmpty ? 0.0 : doneCount / tasks.length;
 
-    final upcoming = tasks.where((t) => t.status != 'done' && t.deadline != null && t.deadline!.isNotEmpty).toList()
+    final upcoming = tasks
+        .where((t) =>
+            t.status != 'done' && t.deadline != null && t.deadline!.isNotEmpty)
+        .toList()
       ..sort((a, b) => a.deadline!.compareTo(b.deadline!));
 
     return Scaffold(
@@ -47,10 +56,12 @@ class DashboardScreen extends ConsumerWidget {
                 width: 32,
                 height: 32,
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(colors: [Color(0xFFFB923C), Color(0xFFEA580C)]),
+                  gradient: const LinearGradient(
+                      colors: [Color(0xFFFB923C), Color(0xFFEA580C)]),
                   borderRadius: BorderRadius.circular(9),
                 ),
-                child: const Icon(Icons.rocket_launch_rounded, color: Colors.white, size: 17),
+                child: const Icon(Icons.rocket_launch_rounded,
+                    color: Colors.white, size: 17),
               ),
               const SizedBox(width: 10),
               Flexible(
@@ -61,17 +72,22 @@ class DashboardScreen extends ConsumerWidget {
                       project?.name ?? 'Teamly Workspace',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                      style: const TextStyle(
+                          fontSize: 15, fontWeight: FontWeight.w700),
                     ),
                     Text(
-                      project != null ? 'Ketuk untuk ganti project' : 'Belum ada project aktif',
-                      style: const TextStyle(fontSize: 11, color: AppTheme.muted),
+                      project != null
+                          ? 'Ketuk untuk ganti project'
+                          : 'Belum ada project aktif',
+                      style:
+                          const TextStyle(fontSize: 11, color: AppTheme.muted),
                     ),
                   ],
                 ),
               ),
               const SizedBox(width: 4),
-              const Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: AppTheme.muted),
+              const Icon(Icons.keyboard_arrow_down_rounded,
+                  size: 18, color: AppTheme.muted),
             ],
           ),
         ),
@@ -89,7 +105,8 @@ class DashboardScreen extends ConsumerWidget {
                   child: Container(
                     width: 9,
                     height: 9,
-                    decoration: const BoxDecoration(color: AppTheme.primary, shape: BoxShape.circle),
+                    decoration: const BoxDecoration(
+                        color: AppTheme.primary, shape: BoxShape.circle),
                   ),
                 ),
             ],
@@ -101,15 +118,20 @@ class DashboardScreen extends ConsumerWidget {
               onTap: () => _showAccountMenu(context, ref),
               child: CircleAvatar(
                 radius: 17,
-                backgroundColor: state.isGuest ? AppTheme.borderSubtle : AppTheme.primarySubtle,
+                backgroundColor: state.isGuest
+                    ? AppTheme.borderSubtle
+                    : AppTheme.primarySubtle,
                 child: Text(
                   state.isGuest
                       ? 'G'
-                      : (state.user!.name.isNotEmpty ? state.user!.name[0].toUpperCase() : 'U'),
+                      : (state.user!.name.isNotEmpty
+                          ? state.user!.name[0].toUpperCase()
+                          : 'U'),
                   style: TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 13,
-                    color: state.isGuest ? AppTheme.muted : AppTheme.primaryDark,
+                    color:
+                        state.isGuest ? AppTheme.muted : AppTheme.primaryDark,
                   ),
                 ),
               ),
@@ -119,14 +141,16 @@ class DashboardScreen extends ConsumerWidget {
       ),
       body: RefreshIndicator(
         color: AppTheme.primary,
-        onRefresh: () => ref.read(teamlyProvider.notifier).syncProjectsFromBackend(),
+        onRefresh: () =>
+            ref.read(teamlyProvider.notifier).syncProjectsFromBackend(),
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
             if (state.isGuest)
               Container(
                 margin: const EdgeInsets.only(bottom: 14),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 decoration: BoxDecoration(
                   color: AppTheme.primaryLight,
                   borderRadius: BorderRadius.circular(14),
@@ -134,17 +158,20 @@ class DashboardScreen extends ConsumerWidget {
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.info_outline_rounded, size: 18, color: AppTheme.primaryDark),
+                    const Icon(Icons.info_outline_rounded,
+                        size: 18, color: AppTheme.primaryDark),
                     const SizedBox(width: 10),
                     const Expanded(
                       child: Text(
                         'Mode Guest aktif. Masuk untuk menyimpan project ke server.',
-                        style: TextStyle(fontSize: 12, color: AppTheme.primaryDark),
+                        style: TextStyle(
+                            fontSize: 12, color: AppTheme.primaryDark),
                       ),
                     ),
                     TextButton(
                       onPressed: () => context.push('/auth?mode=login'),
-                      child: const Text('Masuk', style: TextStyle(fontWeight: FontWeight.w700)),
+                      child: const Text('Masuk',
+                          style: TextStyle(fontWeight: FontWeight.w700)),
                     ),
                   ],
                 ),
@@ -152,22 +179,34 @@ class DashboardScreen extends ConsumerWidget {
             if (project == null) ...[
               _EmptyWorkspaceCard(
                 onFindIdea: () => onNavigateTab(2),
-                onCreateProject: () => _showCreateProjectDialog(context, ref),
-                onLoadDemo: () {
-                  ref.read(teamlyProvider.notifier).loadDemoData();
+                onCreateProject: isLeader
+                    ? () => _showCreateProjectDialog(context, ref)
+                    : null,
+                onLoadDemo: state.isGuest
+                    ? () async {
+                  final error = await ref
+                      .read(teamlyProvider.notifier)
+                      .loadDemoData();
+                  if (!context.mounted) return;
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Data demo berhasil dimuat!')),
+                    SnackBar(
+                      content: Text(error ?? 'Data demo berhasil dimuat!'),
+                    ),
                   );
-                },
+                }
+                    : null,
               ),
             ] else ...[
               Container(
                 decoration: BoxDecoration(
-                  gradient: isLeader ? AppTheme.primaryGradient : AppTheme.memberGradient,
+                  gradient: isLeader
+                      ? AppTheme.primaryGradient
+                      : AppTheme.memberGradient,
                   borderRadius: BorderRadius.circular(24),
                   boxShadow: [
                     BoxShadow(
-                      color: (isLeader ? AppTheme.primary : AppTheme.info).withValues(alpha: 0.28),
+                      color: (isLeader ? AppTheme.primary : AppTheme.info)
+                          .withValues(alpha: 0.28),
                       blurRadius: 22,
                       offset: const Offset(0, 10),
                     ),
@@ -206,104 +245,128 @@ class DashboardScreen extends ConsumerWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.22),
-                            borderRadius: BorderRadius.circular(99),
-                          ),
-                          child: Text(
-                            isLeader
-                                ? '👑 Project Leader · ${members.length} Anggota'
-                                : '👤 Member · ${myMember?.role ?? "Anggota Tim"}',
-                            style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                        if (!state.isRealJwt)
-                          GestureDetector(
-                            onTap: () => ref.read(teamlyProvider.notifier).toggleSimulatedRole(),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                              decoration: BoxDecoration(
-                                color: Colors.black.withValues(alpha: 0.18),
-                                borderRadius: BorderRadius.circular(99),
-                              ),
-                              child: const Text(
-                                'Ganti Role',
-                                style: TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w600),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 10, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.22),
+                                    borderRadius: BorderRadius.circular(99),
+                                  ),
+                                  child: Text(
+                                    isLeader
+                                        ? '👑 Project Leader · ${members.length} Anggota'
+                                        : '👤 Member · ${myMember?.role ?? "Anggota Tim"}',
+                                    style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700),
+                                  ),
+                                ),
+                                if (!state.isRealJwt)
+                                  GestureDetector(
+                                    onTap: () => ref
+                                        .read(teamlyProvider.notifier)
+                                        .toggleSimulatedRole(),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 8, vertical: 3),
+                                      decoration: BoxDecoration(
+                                        color: Colors.black
+                                            .withValues(alpha: 0.18),
+                                        borderRadius: BorderRadius.circular(99),
+                                      ),
+                                      child: const Text(
+                                        'Ganti Role',
+                                        style: TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w600),
+                                      ),
+                                    ),
+                                  )
+                                else if (project.deadline != null &&
+                                    project.deadline!.isNotEmpty)
+                                  Text(
+                                    'Deadline: ${project.deadline}',
+                                    style: const TextStyle(
+                                        color: Colors.white70, fontSize: 11),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        isLeader
+                                            ? project.name
+                                            : 'Halo, ${state.user?.name ?? myMember?.name ?? "Member"}!',
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 19,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 5),
+                                      Text(
+                                        isLeader
+                                            ? (project.description.isNotEmpty
+                                                ? project.description
+                                                : 'Pantau seluruh progres tim dan kelola pembagian tugas.')
+                                            : 'Project: ${project.name} · ${allProjectTasks.length} total tugas tim',
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                            color: Colors.white70,
+                                            fontSize: 12.5),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                const TeamlyHeroIllustration(
+                                    size: 76, onDark: true),
+                              ],
+                            ),
+                            const SizedBox(height: 16),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  isLeader
+                                      ? 'Progres Keseluruhan Tim'
+                                      : 'Progres Tugas Saya',
+                                  style: const TextStyle(
+                                      color: Colors.white, fontSize: 12),
+                                ),
+                                Text(
+                                  '${(progress * 100).round()}%',
+                                  style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 13),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(99),
+                              child: LinearProgressIndicator(
+                                value: progress,
+                                minHeight: 7,
+                                backgroundColor:
+                                    Colors.white.withValues(alpha: 0.28),
+                                color: Colors.white,
                               ),
                             ),
-                          )
-                        else if (project.deadline != null && project.deadline!.isNotEmpty)
-                          Text(
-                            'Deadline: ${project.deadline}',
-                            style: const TextStyle(color: Colors.white70, fontSize: 11),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                isLeader
-                                    ? project.name
-                                    : 'Halo, ${state.user?.name ?? myMember?.name ?? "Member"}!',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 19,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                              const SizedBox(height: 5),
-                              Text(
-                                isLeader
-                                    ? (project.description.isNotEmpty
-                                        ? project.description
-                                        : 'Pantau seluruh progres tim dan kelola pembagian tugas.')
-                                    : 'Project: ${project.name} · ${allProjectTasks.length} total tugas tim',
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(color: Colors.white70, fontSize: 12.5),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        const TeamlyHeroIllustration(size: 76, onDark: true),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          isLeader ? 'Progres Keseluruhan Tim' : 'Progres Tugas Saya',
-                          style: const TextStyle(color: Colors.white, fontSize: 12),
-                        ),
-                        Text(
-                          '${(progress * 100).round()}%',
-                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(99),
-                      child: LinearProgressIndicator(
-                        value: progress,
-                        minHeight: 7,
-                        backgroundColor: Colors.white.withValues(alpha: 0.28),
-                        color: Colors.white,
-                      ),
-                    ),
                           ],
                         ),
                       ),
@@ -355,7 +418,9 @@ class DashboardScreen extends ConsumerWidget {
                         value: '$overdueCount',
                         sub: overdueCount > 0 ? 'Lewat tenggat!' : 'Semua aman',
                         icon: Icons.warning_amber_rounded,
-                        color: overdueCount > 0 ? AppTheme.danger : AppTheme.success,
+                        color: overdueCount > 0
+                            ? AppTheme.danger
+                            : AppTheme.success,
                       ),
                     ),
                   ],
@@ -401,15 +466,21 @@ class DashboardScreen extends ConsumerWidget {
                       child: _StatCard(
                         label: 'Terlambat',
                         value: '$overdueCount',
-                        sub: overdueCount > 0 ? 'Segera selesaikan' : 'Tepat waktu',
+                        sub: overdueCount > 0
+                            ? 'Segera selesaikan'
+                            : 'Tepat waktu',
                         icon: Icons.warning_amber_rounded,
-                        color: overdueCount > 0 ? AppTheme.danger : AppTheme.success,
+                        color: overdueCount > 0
+                            ? AppTheme.danger
+                            : AppTheme.success,
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 18),
-                const Text('Aksi Cepat Tugas Saya', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                const Text('Aksi Cepat Tugas Saya',
+                    style:
+                        TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 8),
                 if (tasks.isEmpty)
                   Container(
@@ -440,46 +511,66 @@ class DashboardScreen extends ConsumerWidget {
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 Expanded(
-                                  child: Text(t.title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+                                  child: Text(t.title,
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 13.5)),
                                 ),
                                 Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 8, vertical: 3),
                                   decoration: BoxDecoration(
                                     color: AppTheme.primaryLight,
                                     borderRadius: BorderRadius.circular(8),
                                   ),
                                   child: Text(
                                     TeamlyNotifier.statusLabel(t.status),
-                                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppTheme.primaryDark),
+                                    style: const TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppTheme.primaryDark),
                                   ),
                                 ),
                               ],
                             ),
-                            if (t.deadline != null && t.deadline!.isNotEmpty) ...[
+                            if (t.deadline != null &&
+                                t.deadline!.isNotEmpty) ...[
                               const SizedBox(height: 4),
-                              Text('Deadline: ${t.deadline}', style: const TextStyle(fontSize: 11.5, color: AppTheme.muted)),
+                              Text('Deadline: ${t.deadline}',
+                                  style: const TextStyle(
+                                      fontSize: 11.5, color: AppTheme.muted)),
                             ],
                             const SizedBox(height: 10),
-                            Wrap(
-                              spacing: 8,
-                              children: [
-                                if (t.status != 'doing')
-                                  ActionChip(
-                                    label: const Text('Kerjakan', style: TextStyle(fontSize: 11.5)),
-                                    onPressed: () => ref.read(teamlyProvider.notifier).changeTaskStatus(t, 'doing'),
-                                  ),
-                                if (t.status != 'review')
-                                  ActionChip(
-                                    label: const Text('Review', style: TextStyle(fontSize: 11.5)),
-                                    onPressed: () => ref.read(teamlyProvider.notifier).changeTaskStatus(t, 'review'),
-                                  ),
-                                if (t.status != 'done')
-                                  ActionChip(
-                                    label: const Text('Selesai', style: TextStyle(fontSize: 11.5)),
-                                    onPressed: () => ref.read(teamlyProvider.notifier).changeTaskStatus(t, 'done'),
-                                  ),
-                              ],
-                            ),
+                            if (state.isProjectLeader)
+                              Wrap(
+                                spacing: 8,
+                                children: [
+                                  if (t.status != 'doing')
+                                    ActionChip(
+                                      label: const Text('Kerjakan',
+                                          style: TextStyle(fontSize: 11.5)),
+                                      onPressed: () => ref
+                                          .read(teamlyProvider.notifier)
+                                          .changeTaskStatus(t, 'doing'),
+                                    ),
+                                  if (t.status != 'review')
+                                    ActionChip(
+                                      label: const Text('Review',
+                                          style: TextStyle(fontSize: 11.5)),
+                                      onPressed: () => ref
+                                          .read(teamlyProvider.notifier)
+                                          .changeTaskStatus(t, 'review'),
+                                    ),
+                                  if (t.status != 'done')
+                                    ActionChip(
+                                      label: const Text('Selesai',
+                                          style: TextStyle(fontSize: 11.5)),
+                                      onPressed: () => ref
+                                          .read(teamlyProvider.notifier)
+                                          .changeTaskStatus(t, 'done'),
+                                    ),
+                                ],
+                              ),
                           ],
                         ),
                       )),
@@ -495,7 +586,8 @@ class DashboardScreen extends ConsumerWidget {
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppTheme.ink,
                         side: const BorderSide(color: AppTheme.borderStrong),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12)),
                         padding: const EdgeInsets.symmetric(vertical: 12),
                       ),
                     ),
@@ -509,7 +601,8 @@ class DashboardScreen extends ConsumerWidget {
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppTheme.primaryDark,
                         side: const BorderSide(color: AppTheme.primaryBorder),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12)),
                         padding: const EdgeInsets.symmetric(vertical: 12),
                       ),
                     ),
@@ -520,8 +613,12 @@ class DashboardScreen extends ConsumerWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('Tenggat Terdekat', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-                  TextButton(onPressed: () => onNavigateTab(3), child: const Text('Lihat semua')),
+                  const Text('Tenggat Terdekat',
+                      style:
+                          TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                  TextButton(
+                      onPressed: () => onNavigateTab(3),
+                      child: const Text('Lihat semua')),
                 ],
               ),
               if (upcoming.isEmpty)
@@ -538,7 +635,8 @@ class DashboardScreen extends ConsumerWidget {
                   ),
                 )
               else
-                ...upcoming.take(4).map((t) => _UpcomingTaskTile(task: t, onTap: () => onNavigateTab(3))),
+                ...upcoming.take(4).map((t) =>
+                    _UpcomingTaskTile(task: t, onTap: () => onNavigateTab(3))),
             ],
           ],
         ),
@@ -561,7 +659,9 @@ class DashboardScreen extends ConsumerWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text('Pilih Project', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                const Text('Pilih Project',
+                    style:
+                        TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
                 TextButton.icon(
                   onPressed: () {
                     Navigator.pop(ctx);
@@ -576,7 +676,8 @@ class DashboardScreen extends ConsumerWidget {
             if (state.projects.isEmpty)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 18),
-                child: Text('Belum ada project.', style: TextStyle(color: AppTheme.muted)),
+                child: Text('Belum ada project.',
+                    style: TextStyle(color: AppTheme.muted)),
               )
             else
               ...state.projects.map((p) {
@@ -587,16 +688,26 @@ class DashboardScreen extends ConsumerWidget {
                     active ? Icons.check_circle_rounded : Icons.folder_outlined,
                     color: active ? AppTheme.primary : AppTheme.muted,
                   ),
-                  title: Text(p.name, style: TextStyle(fontWeight: active ? FontWeight.w700 : FontWeight.w500)),
+                  title: Text(p.name,
+                      style: TextStyle(
+                          fontWeight:
+                              active ? FontWeight.w700 : FontWeight.w500)),
                   subtitle: p.description.isNotEmpty
-                      ? Text(p.description, maxLines: 1, overflow: TextOverflow.ellipsis)
+                      ? Text(p.description,
+                          maxLines: 1, overflow: TextOverflow.ellipsis)
                       : null,
                   trailing: IconButton(
-                    icon: const Icon(Icons.delete_outline, color: AppTheme.danger, size: 20),
+                    icon: const Icon(Icons.delete_outline,
+                        color: AppTheme.danger, size: 20),
                     onPressed: () async {
-                      if (!ensureAuthenticated(context, ref, 'menghapus project')) return;
+                      if (!ensureAuthenticated(
+                          context, ref, 'menghapus project')) {
+                        return;
+                      }
                       Navigator.pop(ctx);
-                      await ref.read(teamlyProvider.notifier).deleteProject(p.id);
+                      await ref
+                          .read(teamlyProvider.notifier)
+                          .deleteProject(p.id);
                     },
                   ),
                   onTap: () {
@@ -613,9 +724,16 @@ class DashboardScreen extends ConsumerWidget {
 
   void _showCreateProjectDialog(BuildContext context, WidgetRef ref) {
     if (!ensureAuthenticated(context, ref, 'membuat project baru')) return;
-    final nameCtrl = TextEditingController();
-    final descCtrl = TextEditingController();
-    final deadlineCtrl = TextEditingController();
+    if (!ref.read(teamlyProvider).isProjectLeader) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('Hanya Project Manager yang dapat membuat project.')),
+      );
+      return;
+    }
+    var projectName = '';
+    var description = '';
+    var deadline = '';
 
     showModalBottomSheet(
       context: context,
@@ -623,45 +741,57 @@ class DashboardScreen extends ConsumerWidget {
       showDragHandle: true,
       backgroundColor: AppTheme.surface,
       builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(20, 4, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
+        padding: EdgeInsets.fromLTRB(
+            20, 4, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text('Buat Project Baru', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+            const Text('Buat Project Baru',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
             const SizedBox(height: 14),
             TextField(
-              controller: nameCtrl,
-              decoration: const InputDecoration(labelText: 'Nama Project', hintText: 'Contoh: Aplikasi Kasir UMKM'),
+              onChanged: (value) => projectName = value,
+              decoration: const InputDecoration(
+                  labelText: 'Nama Project',
+                  hintText: 'Contoh: Aplikasi Kasir UMKM'),
             ),
             const SizedBox(height: 12),
             TextField(
-              controller: descCtrl,
+              onChanged: (value) => description = value,
               maxLines: 2,
               decoration: const InputDecoration(labelText: 'Deskripsi Singkat'),
             ),
             const SizedBox(height: 12),
             TextField(
-              controller: deadlineCtrl,
-              decoration: const InputDecoration(labelText: 'Deadline (YYYY-MM-DD)', hintText: '2026-12-20'),
+              onChanged: (value) => deadline = value,
+              decoration: const InputDecoration(
+                  labelText: 'Deadline (YYYY-MM-DD)', hintText: '2026-12-20'),
             ),
             const SizedBox(height: 18),
             FilledButton(
               style: FilledButton.styleFrom(
                 backgroundColor: AppTheme.primary,
                 minimumSize: const Size.fromHeight(48),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14)),
               ),
               onPressed: () async {
-                if (nameCtrl.text.trim().isEmpty) return;
+                if (projectName.trim().isEmpty) {
+                  ScaffoldMessenger.of(ctx).showSnackBar(
+                    const SnackBar(content: Text('Nama project wajib diisi.')),
+                  );
+                  return;
+                }
                 await ref.read(teamlyProvider.notifier).createProject(
-                      name: nameCtrl.text.trim(),
-                      description: descCtrl.text.trim(),
-                      deadline: deadlineCtrl.text.trim(),
+                      name: projectName.trim(),
+                      description: description.trim(),
+                      deadline: deadline.trim(),
                     );
                 if (ctx.mounted) Navigator.pop(ctx);
               },
-              child: const Text('Simpan Project', style: TextStyle(fontWeight: FontWeight.w700)),
+              child: const Text('Simpan Project',
+                  style: TextStyle(fontWeight: FontWeight.w700)),
             ),
           ],
         ),
@@ -683,10 +813,14 @@ class DashboardScreen extends ConsumerWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text('Notifikasi Aktivitas', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                const Text('Notifikasi Aktivitas',
+                    style:
+                        TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
                 TextButton(
                   onPressed: () {
-                    ref.read(teamlyProvider.notifier).markAllNotificationsRead();
+                    ref
+                        .read(teamlyProvider.notifier)
+                        .markAllNotificationsRead();
                     Navigator.pop(ctx);
                   },
                   child: const Text('Tandai dibaca'),
@@ -704,15 +838,20 @@ class DashboardScreen extends ConsumerWidget {
                   return ListTile(
                     contentPadding: EdgeInsets.zero,
                     leading: CircleAvatar(
-                      backgroundColor: n.unread ? AppTheme.primarySubtle : AppTheme.canvas,
+                      backgroundColor:
+                          n.unread ? AppTheme.primarySubtle : AppTheme.canvas,
                       child: Icon(
                         Icons.notifications_active_outlined,
                         size: 18,
                         color: n.unread ? AppTheme.primaryDark : AppTheme.muted,
                       ),
                     ),
-                    title: Text(n.taskTitle, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
-                    subtitle: Text('${n.action}\n${n.time}', style: const TextStyle(fontSize: 12, color: AppTheme.muted)),
+                    title: Text(n.taskTitle,
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w600, fontSize: 13.5)),
+                    subtitle: Text('${n.action}\n${n.time}',
+                        style: const TextStyle(
+                            fontSize: 12, color: AppTheme.muted)),
                     isThreeLine: true,
                   );
                 },
@@ -742,7 +881,9 @@ class DashboardScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              state.isGuest ? 'Masuk untuk menyinkronkan data ke backend' : state.user!.email,
+              state.isGuest
+                  ? 'Masuk untuk menyinkronkan data ke backend'
+                  : state.user!.email,
               style: const TextStyle(color: AppTheme.muted, fontSize: 13),
             ),
             const SizedBox(height: 18),
@@ -752,7 +893,9 @@ class DashboardScreen extends ConsumerWidget {
                   Navigator.pop(ctx);
                   context.push('/auth?mode=login');
                 },
-                style: FilledButton.styleFrom(backgroundColor: AppTheme.primary, minimumSize: const Size.fromHeight(48)),
+                style: FilledButton.styleFrom(
+                    backgroundColor: AppTheme.primary,
+                    minimumSize: const Size.fromHeight(48)),
                 icon: const Icon(Icons.login_rounded),
                 label: const Text('Masuk / Daftar Akun'),
               )
@@ -763,7 +906,8 @@ class DashboardScreen extends ConsumerWidget {
                   await ref.read(teamlyProvider.notifier).logout();
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Berhasil keluar dari akun.')),
+                      const SnackBar(
+                          content: Text('Berhasil keluar dari akun.')),
                     );
                   }
                 },
@@ -790,8 +934,8 @@ class _EmptyWorkspaceCard extends StatelessWidget {
   });
 
   final VoidCallback onFindIdea;
-  final VoidCallback onCreateProject;
-  final VoidCallback onLoadDemo;
+  final VoidCallback? onCreateProject;
+  final VoidCallback? onLoadDemo;
 
   @override
   Widget build(BuildContext context) {
@@ -825,40 +969,57 @@ class _EmptyWorkspaceCard extends StatelessWidget {
               style: FilledButton.styleFrom(
                 backgroundColor: AppTheme.primary,
                 minimumSize: const Size.fromHeight(48),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14)),
               ),
               icon: const Icon(Icons.lightbulb_outline_rounded),
-              label: const Text('Temukan Ide Project AI', style: TextStyle(fontWeight: FontWeight.w700)),
+              label: const Text('Temukan Ide Project AI',
+                  style: TextStyle(fontWeight: FontWeight.w700)),
             ),
           ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: onCreateProject,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppTheme.ink,
-                    side: const BorderSide(color: AppTheme.borderStrong),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          if (onCreateProject != null || onLoadDemo != null) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                if (onCreateProject != null)
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: onCreateProject,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppTheme.ink,
+                        side: const BorderSide(color: AppTheme.borderStrong),
+                        minimumSize: const Size.fromHeight(48),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12)),
+                      ),
+                      child: const Text('Buat Manual',
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis),
+                    ),
                   ),
-                  child: const Text('Buat Manual'),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: onLoadDemo,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppTheme.primaryDark,
-                    side: const BorderSide(color: AppTheme.primaryBorder),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                if (onCreateProject != null && onLoadDemo != null)
+                  const SizedBox(width: 10),
+                if (onLoadDemo != null)
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: onLoadDemo,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppTheme.primaryDark,
+                        side: const BorderSide(color: AppTheme.primaryBorder),
+                        minimumSize: const Size.fromHeight(48),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12)),
+                      ),
+                      child: const Text('Muat Demo',
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis),
+                    ),
                   ),
-                  child: const Text('Muat Data Demo'),
-                ),
-              ),
-            ],
-          ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -905,10 +1066,15 @@ class _StatCard extends StatelessWidget {
         children: [
           Icon(icon, color: color, size: 22),
           const SizedBox(height: 10),
-          Text(value, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+          Text(value,
+              style:
+                  const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
           const SizedBox(height: 2),
-          Text(label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5)),
-          Text(sub, style: const TextStyle(color: AppTheme.muted, fontSize: 11)),
+          Text(label,
+              style:
+                  const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5)),
+          Text(sub,
+              style: const TextStyle(color: AppTheme.muted, fontSize: 11)),
         ],
       ),
     );
@@ -933,11 +1099,18 @@ class _UpcomingTaskTile extends StatelessWidget {
         onTap: onTap,
         leading: const CircleAvatar(
           backgroundColor: AppTheme.primaryLight,
-          child: Icon(Icons.event_note_rounded, color: AppTheme.primary, size: 18),
+          child:
+              Icon(Icons.event_note_rounded, color: AppTheme.primary, size: 18),
         ),
-        title: Text(task.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
-        subtitle: Text('${task.assigneeName} · Deadline ${task.deadline}', style: const TextStyle(fontSize: 12, color: AppTheme.muted)),
-        trailing: const Icon(Icons.chevron_right_rounded, color: AppTheme.muted),
+        title: Text(task.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style:
+                const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
+        subtitle: Text('${task.assigneeName} · Deadline ${task.deadline}',
+            style: const TextStyle(fontSize: 12, color: AppTheme.muted)),
+        trailing:
+            const Icon(Icons.chevron_right_rounded, color: AppTheme.muted),
       ),
     );
   }

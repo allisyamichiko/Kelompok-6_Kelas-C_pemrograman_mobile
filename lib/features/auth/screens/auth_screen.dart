@@ -5,7 +5,6 @@ import '../../../core/config/app_config.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/state/teamly_provider.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../shared/models/teamly_models.dart';
 import '../../../shared/widgets/primary_button.dart';
 
 class AuthScreen extends ConsumerStatefulWidget {
@@ -97,26 +96,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         await notifier.setAuthenticatedSession(res.token, res.user);
         if (mounted) context.go('/app');
       } else if (_mode == 'login') {
-        if (email == 'admin@teamly.com' && password == 'admin123') {
-          try {
-            final res = await authRepo.login(email: email, password: password);
-            await notifier.setAuthenticatedSession(res.token, res.user);
-          } catch (_) {
-            final adminUser = const UserModel(
-              id: 1,
-              name: 'Admin Teamly',
-              email: 'admin@teamly.com',
-              role: 'admin',
-            );
-            await notifier.setAuthenticatedSession(
-              'admin_token_${DateTime.now().millisecondsSinceEpoch}',
-              adminUser,
-            );
-          }
-          if (mounted) context.go('/app');
-          return;
-        }
-        final res = await authRepo.login(email: email, password: password);
+        final res = await authRepo.loginWithOfflineDemoFallback(
+          email: email,
+          password: password,
+        );
         await notifier.setAuthenticatedSession(res.token, res.user);
         if (mounted) context.go('/app');
       } else {
@@ -141,7 +124,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         });
       }
     } catch (e) {
-      final errText = ApiClient.errorMessage(e, 'Permintaan gagal');
+      final errText = e is FormatException || e is StateError
+          ? e.toString().replaceFirst('Bad state: ', '')
+          : ApiClient.errorMessage(e, 'Permintaan gagal');
       if (_mode == 'login' && errText.toLowerCase().contains('belum diverifikasi')) {
         setState(() {
           _canResendVerification = true;

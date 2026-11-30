@@ -83,22 +83,23 @@ class _TasksScreenState extends ConsumerState<TasksScreen> with SingleTickerProv
           ],
         ),
         actions: [
-          IconButton(
-            tooltip: 'Tambah Tugas',
-            onPressed: () => _showCreateIssueModal(
-              context,
-              ref,
-              initialStatus: _columns[_selectedColumnIndex].$1,
-            ),
-            icon: Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                gradient: AppTheme.primaryGradient,
-                borderRadius: BorderRadius.circular(8),
+          if (state.isProjectLeader)
+            IconButton(
+              tooltip: 'Tambah Tugas',
+              onPressed: () => _showCreateIssueModal(
+                context,
+                ref,
+                initialStatus: _columns[_selectedColumnIndex].$1,
               ),
-              child: const Icon(Icons.add_rounded, color: Colors.white, size: 18),
+              icon: Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  gradient: AppTheme.primaryGradient,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(Icons.add_rounded, color: Colors.white, size: 18),
+              ),
             ),
-          ),
           const SizedBox(width: 8),
         ],
       ),
@@ -396,18 +397,24 @@ class _TasksScreenState extends ConsumerState<TasksScreen> with SingleTickerProv
         else
           ...tasks.map((task) => _buildMobileTaskCard(context, ref, task)),
         const SizedBox(height: 12),
-        OutlinedButton.icon(
-          onPressed: () => _showCreateIssueModal(context, ref, initialStatus: statusId),
-          style: OutlinedButton.styleFrom(
-            backgroundColor: AppTheme.surface,
-            foregroundColor: AppTheme.primaryDark,
-            side: const BorderSide(color: AppTheme.primaryBorder),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            padding: const EdgeInsets.symmetric(vertical: 12),
+        if (ref.watch(teamlyProvider).isProjectLeader)
+          OutlinedButton.icon(
+            onPressed: () =>
+                _showCreateIssueModal(context, ref, initialStatus: statusId),
+            style: OutlinedButton.styleFrom(
+              backgroundColor: AppTheme.surface,
+              foregroundColor: AppTheme.primaryDark,
+              side: const BorderSide(color: AppTheme.primaryBorder),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12)),
+              padding: const EdgeInsets.symmetric(vertical: 12),
+            ),
+            icon: const Icon(Icons.add_rounded,
+                size: 18, color: AppTheme.primary),
+            label: Text('Tambah Tugas di $title',
+                style: const TextStyle(
+                    fontWeight: FontWeight.w700, fontSize: 13)),
           ),
-          icon: const Icon(Icons.add_rounded, size: 18, color: AppTheme.primary),
-          label: Text('Tambah Tugas di $title', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-        ),
         const SizedBox(height: 32),
       ],
     );
@@ -873,7 +880,9 @@ class _TasksScreenState extends ConsumerState<TasksScreen> with SingleTickerProv
 
   void _showCreateIssueModal(BuildContext context, WidgetRef ref, {String initialStatus = 'todo'}) {
     if (!ensureAuthenticated(context, ref, 'membuat tugas baru')) return;
-    final summaryCtrl = TextEditingController();
+    if (!ref.read(teamlyProvider).isProjectLeader) return;
+    var title = '';
+    var description = '';
     String selectedPriority = 'medium';
     String selectedStatus = initialStatus;
     int? selectedAssigneeId;
@@ -915,8 +924,8 @@ class _TasksScreenState extends ConsumerState<TasksScreen> with SingleTickerProv
                   ),
                   const SizedBox(height: 12),
                   TextField(
-                    controller: summaryCtrl,
                     autofocus: true,
+                    onChanged: (value) => title = value,
                     style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppTheme.ink),
                     decoration: const InputDecoration(
                       labelText: 'Ringkasan Tugas (Summary)*',
@@ -924,100 +933,117 @@ class _TasksScreenState extends ConsumerState<TasksScreen> with SingleTickerProv
                     ),
                   ),
                   const SizedBox(height: 14),
-                  const Text('Detail Tugas', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.muted)),
+                  TextField(
+                    minLines: 2,
+                    maxLines: 4,
+                    onChanged: (value) => description = value,
+                    decoration: const InputDecoration(
+                      labelText: 'Deskripsi dan hasil yang diharapkan',
+                      alignLabelWithHint: true,
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  const Text(
+                    'Pengaturan tugas',
+                    style: TextStyle(
+                      color: AppTheme.muted,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                   const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
+                  Row(
                     children: [
-                      // Status Picker
-                      ActionChip(
-                        backgroundColor: AppTheme.canvas,
-                        avatar: const Icon(Icons.timelapse_rounded, size: 16, color: AppTheme.primary),
-                        label: Text(
-                          _columns.firstWhere((c) => c.$1 == selectedStatus).$2,
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.ink),
-                        ),
-                        onPressed: () {
-                          setModalState(() {
-                            final idx = _columns.indexWhere((c) => c.$1 == selectedStatus);
-                            selectedStatus = _columns[(idx + 1) % _columns.length].$1;
-                          });
-                        },
-                      ),
-                      // Assignee Picker
-                      ActionChip(
-                        backgroundColor: AppTheme.canvas,
-                        avatar: const Icon(Icons.person_outline_rounded, size: 16, color: AppTheme.muted),
-                        label: Text(
-                          selectedAssigneeId == null
-                              ? 'Otomatis'
-                              : (members.firstWhere((m) => m.id == selectedAssigneeId, orElse: () => members.first).name),
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.ink),
-                        ),
-                        onPressed: () {
-                          if (members.isEmpty) return;
-                          setModalState(() {
-                            if (selectedAssigneeId == null) {
-                              selectedAssigneeId = members.first.id;
-                            } else {
-                              final idx = members.indexWhere((m) => m.id == selectedAssigneeId);
-                              if (idx + 1 < members.length) {
-                                selectedAssigneeId = members[idx + 1].id;
-                              } else {
-                                selectedAssigneeId = null;
-                              }
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          initialValue: selectedStatus,
+                          isExpanded: true,
+                          decoration: _taskDropdownDecoration('Status'),
+                          items: _columns
+                              .map((column) => DropdownMenuItem(
+                                    value: column.$1,
+                                    child: Text(column.$2,
+                                        overflow: TextOverflow.ellipsis),
+                                  ))
+                              .toList(),
+                          onChanged: (value) {
+                            if (value != null) {
+                              setModalState(() => selectedStatus = value);
                             }
-                          });
-                        },
+                          },
+                        ),
                       ),
-                      // Priority Picker
-                      ActionChip(
-                        backgroundColor: AppTheme.canvas,
-                        avatar: Icon(
-                          selectedPriority == 'high'
-                              ? Icons.arrow_upward_rounded
-                              : (selectedPriority == 'low' ? Icons.arrow_downward_rounded : Icons.drag_handle_rounded),
-                          size: 15,
-                          color: selectedPriority == 'high'
-                              ? AppTheme.danger
-                              : (selectedPriority == 'low' ? AppTheme.success : AppTheme.primary),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          initialValue: selectedPriority,
+                          isExpanded: true,
+                          decoration: _taskDropdownDecoration('Prioritas'),
+                          items: const [
+                            DropdownMenuItem(
+                                value: 'low', child: Text('Rendah')),
+                            DropdownMenuItem(
+                                value: 'medium', child: Text('Sedang')),
+                            DropdownMenuItem(
+                                value: 'high', child: Text('Tinggi')),
+                          ],
+                          onChanged: (value) {
+                            if (value != null) {
+                              setModalState(() => selectedPriority = value);
+                            }
+                          },
                         ),
-                        label: Text(
-                          selectedPriority == 'high' ? 'Tinggi' : (selectedPriority == 'low' ? 'Rendah' : 'Sedang'),
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.ink),
-                        ),
-                        onPressed: () {
-                          setModalState(() {
-                            selectedPriority = selectedPriority == 'medium'
-                                ? 'high'
-                                : (selectedPriority == 'high' ? 'low' : 'medium');
-                          });
-                        },
-                      ),
-                      // Due Date Picker
-                      ActionChip(
-                        backgroundColor: AppTheme.canvas,
-                        avatar: const Icon(Icons.calendar_today_rounded, size: 14, color: AppTheme.primary),
-                        label: Text(
-                          selectedDueDate ?? 'Tenggat Waktu',
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.ink),
-                        ),
-                        onPressed: () async {
-                          final picked = await showDatePicker(
-                            context: context,
-                            initialDate: DateTime.now().add(const Duration(days: 7)),
-                            firstDate: DateTime.now(),
-                            lastDate: DateTime.now().add(const Duration(days: 365)),
-                          );
-                          if (picked != null) {
-                            setModalState(() {
-                              selectedDueDate = picked.toIso8601String().split('T').first;
-                            });
-                          }
-                        },
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<int>(
+                    initialValue: selectedAssigneeId ?? -1,
+                    isExpanded: true,
+                    decoration:
+                        _taskDropdownDecoration('Penanggung jawab'),
+                    items: [
+                      const DropdownMenuItem(
+                          value: -1, child: Text('Belum ditentukan')),
+                      ...members.map(
+                        (member) => DropdownMenuItem(
+                          value: member.id,
+                          child: Text('${member.name} · ${member.role}',
+                              overflow: TextOverflow.ellipsis),
+                        ),
+                      ),
+                    ],
+                    onChanged: (value) => setModalState(
+                      () => selectedAssigneeId =
+                          value == null || value == -1 ? null : value,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final picked = await showDatePicker(
+                        context: context,
+                        initialDate:
+                            DateTime.now().add(const Duration(days: 7)),
+                        firstDate: DateTime.now(),
+                        lastDate: DateTime.now().add(const Duration(days: 365)),
+                      );
+                      if (picked != null) {
+                        setModalState(() => selectedDueDate =
+                            picked.toIso8601String().split('T').first);
+                      }
+                    },
+                    style: OutlinedButton.styleFrom(
+                      alignment: Alignment.centerLeft,
+                      foregroundColor: AppTheme.ink,
+                      side: const BorderSide(color: AppTheme.borderStrong),
+                      minimumSize: const Size.fromHeight(48),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12)),
+                    ),
+                    icon: const Icon(Icons.calendar_today_rounded,
+                        size: 16, color: AppTheme.primary),
+                    label: Text(selectedDueDate ?? 'Tenggat waktu (opsional)'),
                   ),
                   const SizedBox(height: 24),
                   FilledButton(
@@ -1027,10 +1053,17 @@ class _TasksScreenState extends ConsumerState<TasksScreen> with SingleTickerProv
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     ),
                     onPressed: () async {
-                      final title = summaryCtrl.text.trim();
-                      if (title.isEmpty) return;
+                      final trimmedTitle = title.trim();
+                      if (trimmedTitle.isEmpty) {
+                        ScaffoldMessenger.of(ctx).showSnackBar(
+                          const SnackBar(
+                              content: Text('Ringkasan tugas wajib diisi.')),
+                        );
+                        return;
+                      }
                       await ref.read(teamlyProvider.notifier).createTask(
-                            title: title,
+                            title: trimmedTitle,
+                            description: description.trim(),
                             status: selectedStatus,
                             priority: selectedPriority,
                             deadline: selectedDueDate,
@@ -1039,7 +1072,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> with SingleTickerProv
                       if (ctx.mounted) Navigator.pop(ctx);
                       if (context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('Tugas "$title" berhasil ditambahkan!')),
+                          SnackBar(content: Text('Tugas "$trimmedTitle" berhasil ditambahkan!')),
                         );
                       }
                     },
@@ -1053,6 +1086,27 @@ class _TasksScreenState extends ConsumerState<TasksScreen> with SingleTickerProv
       ),
     );
   }
+
+  InputDecoration _taskDropdownDecoration(String label) => InputDecoration(
+        labelText: label,
+        filled: true,
+        fillColor: AppTheme.surface,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: AppTheme.borderStrong),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: AppTheme.borderStrong),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide:
+              const BorderSide(color: AppTheme.primary, width: 1.5),
+        ),
+      );
 
   void _showTaskDetailSheet(BuildContext context, WidgetRef ref, TaskModel task) {
     final titleCtrl = TextEditingController(text: task.title);
@@ -1120,12 +1174,12 @@ class _TasksScreenState extends ConsumerState<TasksScreen> with SingleTickerProv
                             icon: const Icon(Icons.keyboard_arrow_down_rounded, color: AppTheme.primaryDark, size: 16),
                             style: const TextStyle(color: AppTheme.primaryDark, fontWeight: FontWeight.w700, fontSize: 12),
                             items: _columns.map((c) => DropdownMenuItem(value: c.$1, child: Text(c.$2))).toList(),
-                            onChanged: (newStatus) {
+                            onChanged: isLeader ? (newStatus) {
                               if (newStatus != null) {
                                 ref.read(teamlyProvider.notifier).changeTaskStatus(liveTask, newStatus);
                                 setDetailState(() {});
                               }
-                            },
+                            } : null,
                           ),
                         ),
                       ),
@@ -1149,6 +1203,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> with SingleTickerProv
                   // Title
                   TextField(
                     controller: titleCtrl,
+                    readOnly: !isLeader,
                     style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppTheme.ink),
                     decoration: const InputDecoration(
                       hintText: 'Judul tugas...',
@@ -1169,6 +1224,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> with SingleTickerProv
                   const SizedBox(height: 6),
                   TextField(
                     controller: descCtrl,
+                    readOnly: !isLeader,
                     maxLines: 3,
                     style: const TextStyle(fontSize: 13, color: AppTheme.ink),
                     decoration: InputDecoration(
@@ -1188,7 +1244,8 @@ class _TasksScreenState extends ConsumerState<TasksScreen> with SingleTickerProv
                     children: [
                       const Text('Sub-tugas', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.ink)),
                       const Spacer(),
-                      TextButton.icon(
+                      if (isLeader)
+                        TextButton.icon(
                         onPressed: () {
                           showDialog(
                             context: context,
@@ -1237,9 +1294,9 @@ class _TasksScreenState extends ConsumerState<TasksScreen> with SingleTickerProv
                               decoration: st.isDone ? TextDecoration.lineThrough : null,
                             ),
                           ),
-                          onChanged: (_) {
+                          onChanged: isLeader ? (_) {
                             ref.read(teamlyProvider.notifier).toggleSubtask(liveTask.id, st.id);
-                          },
+                          } : null,
                         )),
                   const Divider(color: AppTheme.borderSubtle, height: 24),
                   // Confluence / Google Docs Content
@@ -1307,10 +1364,20 @@ class _TasksScreenState extends ConsumerState<TasksScreen> with SingleTickerProv
                       enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: AppTheme.borderSubtle)),
                       suffixIcon: IconButton(
                         icon: const Icon(Icons.send_rounded, color: AppTheme.primary, size: 18),
-                        onPressed: () {
-                          if (commentCtrl.text.trim().isNotEmpty) {
-                            ref.read(teamlyProvider.notifier).addComment(liveTask, commentCtrl.text.trim());
+                        onPressed: () async {
+                          final text = commentCtrl.text.trim();
+                          if (text.isEmpty) return;
+                          final error = await ref
+                              .read(teamlyProvider.notifier)
+                              .addComment(liveTask, text);
+                          if (!ctx.mounted) return;
+                          if (error == null) {
                             commentCtrl.clear();
+                            setDetailState(() {});
+                          } else {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(error)),
+                            );
                           }
                         },
                       ),
@@ -1369,11 +1436,11 @@ class _TasksScreenState extends ConsumerState<TasksScreen> with SingleTickerProv
                   _buildDetailRow(
                     'Penanggung Jawab',
                     liveTask.assigneeName,
-                    actionLabel: 'Tugaskan ke saya',
-                    onAction: () {
+                    actionLabel: isLeader ? 'Tugaskan ke saya' : null,
+                    onAction: isLeader ? () {
                       final me = ref.read(teamlyProvider).user?.name ?? 'Saya';
                       ref.read(teamlyProvider.notifier).updateTask(liveTask.copyWith(assigneeName: me));
-                    },
+                    } : null,
                   ),
                   _buildDetailRow('Prioritas', liveTask.priority.toUpperCase()),
                   _buildDetailRow('Deadline', liveTask.deadline ?? 'Belum ditentukan'),

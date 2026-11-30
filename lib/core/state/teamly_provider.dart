@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../config/app_config.dart';
 import '../network/api_client.dart';
 import '../storage/token_storage.dart';
+import '../storage/teamly_local_database.dart';
 import '../../features/auth/repositories/auth_repository.dart';
 import '../../features/projects/repositories/project_repository.dart';
 import '../../features/tasks/repositories/task_repository.dart';
@@ -13,11 +14,18 @@ import '../../features/ai_assistant/repositories/ai_repository.dart';
 import '../../shared/models/teamly_models.dart';
 
 final tokenStorageProvider = Provider<TokenStorage>((ref) => TokenStorage());
+final teamlyLocalDatabaseProvider = Provider<TeamlyLocalDatabase>(
+  (ref) => SqliteTeamlyLocalDatabase(),
+);
 final apiClientProvider = Provider<ApiClient>(
   (ref) => ApiClient(tokenStorage: ref.watch(tokenStorageProvider)),
 );
 final authRepositoryProvider = Provider<AuthRepository>(
-  (ref) => AuthRepository(ref.watch(apiClientProvider), ref.watch(tokenStorageProvider)),
+  (ref) => AuthRepository(
+    ref.watch(apiClientProvider),
+    ref.watch(tokenStorageProvider),
+    localDatabase: ref.watch(teamlyLocalDatabaseProvider),
+  ),
 );
 final projectRepositoryProvider = Provider<ProjectRepository>(
   (ref) => ProjectRepository(ref.watch(apiClientProvider)),
@@ -74,7 +82,11 @@ class TeamlyState {
 
   bool get isGuest => token == null || token!.isEmpty || user == null;
   bool get isRealJwt =>
-      token != null && token!.isNotEmpty && !token!.startsWith('admin_token_') && !token!.startsWith('local_');
+      token != null &&
+      token!.isNotEmpty &&
+      !token!.startsWith('admin_token_') &&
+      !token!.startsWith('local_');
+  bool get isDemoSession => token?.startsWith('local_demo_') ?? false;
 
   ProjectModel? get currentProject {
     if (projects.isEmpty) return null;
@@ -88,15 +100,20 @@ class TeamlyState {
 
   bool get isProjectLeader {
     final project = currentProject;
-    if (project == null) return true;
+    if (project == null) {
+      return user == null
+          ? simulatedRole == 'leader'
+          : _isManagerRole(user!.role);
+    }
     if (user != null) {
       if (project.ownerId != 0) return project.ownerId == user!.id;
 
       for (final member in currentMembers) {
-        final isCurrentUser = member.userId == user!.id || member.email.toLowerCase() == user!.email.toLowerCase();
+        final isCurrentUser = member.userId == user!.id ||
+            member.email.toLowerCase() == user!.email.toLowerCase();
         if (isCurrentUser) {
           final role = member.role.toLowerCase();
-          return role.contains('leader') || role.contains('owner') || role.contains('ketua');
+          return _isManagerRole(role);
         }
       }
       return false;
@@ -104,19 +121,29 @@ class TeamlyState {
     return simulatedRole == 'leader';
   }
 
+  static bool _isManagerRole(String role) {
+    final normalized = role.toLowerCase();
+    return normalized.contains('leader') ||
+        normalized.contains('owner') ||
+        normalized.contains('ketua') ||
+        normalized.contains('manager') ||
+        normalized.contains('manajer');
+  }
+
   MemberModel? get currentUserMember {
     final members = currentMembers;
     if (members.isEmpty) return null;
     if (user != null) {
       for (final m in members) {
-        if (m.userId == user!.id || m.email.toLowerCase() == user!.email.toLowerCase()) {
+        if (m.userId == user!.id ||
+            m.email.toLowerCase() == user!.email.toLowerCase()) {
           return m;
         }
       }
     }
     if (!isProjectLeader) {
       for (final m in members) {
-        if (!m.role.toLowerCase().contains('owner') && !m.role.toLowerCase().contains('leader')) {
+        if (!_isManagerRole(m.role)) {
           return m;
         }
       }
@@ -149,7 +176,8 @@ class TeamlyState {
     return allDocs.where((d) => d.projectId == p.id).toList();
   }
 
-  int get unreadNotificationCount => notifications.where((n) => n.unread).length;
+  int get unreadNotificationCount =>
+      notifications.where((n) => n.unread).length;
 
   TeamlyState copyWith({
     bool? initialized,
@@ -173,7 +201,9 @@ class TeamlyState {
         token: clearToken ? null : (token ?? this.token),
         user: clearUser ? null : (user ?? this.user),
         projects: projects ?? this.projects,
-        activeProjectId: clearActiveProject ? null : (activeProjectId ?? this.activeProjectId),
+        activeProjectId: clearActiveProject
+            ? null
+            : (activeProjectId ?? this.activeProjectId),
         allTasks: allTasks ?? this.allTasks,
         allMembers: allMembers ?? this.allMembers,
         allDocs: allDocs ?? this.allDocs,
@@ -199,6 +229,8 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
   TeamRepository get _teamRepo => _ref.read(teamRepositoryProvider);
   AiRepository get _aiRepo => _ref.read(aiRepositoryProvider);
   TokenStorage get _storage => _ref.read(tokenStorageProvider);
+  TeamlyLocalDatabase get _localDatabase =>
+      _ref.read(teamlyLocalDatabaseProvider);
 
   @override
   void dispose() {
@@ -258,10 +290,15 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
       final token = await _authRepo.readToken();
       final cachedUserMap = await _authRepo.readCachedUser();
 
-      UserModel? user = cachedUserMap != null ? UserModel.fromJson(cachedUserMap) : null;
+      UserModel? user =
+          cachedUserMap != null ? UserModel.fromJson(cachedUserMap) : null;
 
       // Guest mode (no token) or no user → always start with empty workspace
-      final hasRealSession = token != null && token.isNotEmpty && !token.startsWith('admin_token_') && !token.startsWith('local_');
+      final hasRealSession = token != null &&
+          token.isNotEmpty &&
+          !token.startsWith('admin_token_') &&
+          !token.startsWith('local_');
+      final hasDemoSession = token?.startsWith('local_demo_') ?? false;
 
       var projects = <ProjectModel>[];
       var tasks = <TaskModel>[];
@@ -270,16 +307,31 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
       var notifications = _defaultNotifications();
       int? activePid;
 
-      if (hasRealSession) {
-        final cache = await _storage.readWorkspaceCache();
+      if (hasRealSession || hasDemoSession) {
+        final cache = hasDemoSession
+            ? await _localDatabase.readDemoWorkspace()
+            : await _storage.readWorkspaceCache();
         if (cache != null) {
-          projects =
-              (cache['projects'] as List?)?.whereType<Map<String, dynamic>>().map(ProjectModel.fromJson).toList() ?? [];
-          tasks = (cache['tasks'] as List?)?.whereType<Map<String, dynamic>>().map(TaskModel.fromJson).toList() ?? [];
-          members =
-              (cache['members'] as List?)?.whereType<Map<String, dynamic>>().map(MemberModel.fromJson).toList() ?? [];
-          docs =
-              (cache['docs'] as List?)?.whereType<Map<String, dynamic>>().map(ProjectDocModel.fromJson).toList() ?? [];
+          projects = (cache['projects'] as List?)
+                  ?.whereType<Map<String, dynamic>>()
+                  .map(ProjectModel.fromJson)
+                  .toList() ??
+              [];
+          tasks = (cache['tasks'] as List?)
+                  ?.whereType<Map<String, dynamic>>()
+                  .map(TaskModel.fromJson)
+                  .toList() ??
+              [];
+          members = (cache['members'] as List?)
+                  ?.whereType<Map<String, dynamic>>()
+                  .map(MemberModel.fromJson)
+                  .toList() ??
+              [];
+          docs = (cache['docs'] as List?)
+                  ?.whereType<Map<String, dynamic>>()
+                  .map(ProjectDocModel.fromJson)
+                  .toList() ??
+              [];
           if (cache['notifications'] is List) {
             notifications = (cache['notifications'] as List)
                 .whereType<Map<String, dynamic>>()
@@ -299,7 +351,8 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
         allMembers: members,
         allDocs: docs,
         notifications: notifications,
-        activeProjectId: activePid ?? (projects.isNotEmpty ? projects.first.id : null),
+        activeProjectId:
+            activePid ?? (projects.isNotEmpty ? projects.first.id : null),
       );
 
       if (hasRealSession) {
@@ -315,36 +368,46 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
         }
       }
     } catch (_) {
-      state = state.copyWith(initialized: true, notifications: _defaultNotifications());
+      state = state.copyWith(
+          initialized: true, notifications: _defaultNotifications());
     }
   }
 
   Future<void> _persistCache() async {
-    try {
-      await _storage.saveWorkspaceCache({
-        'projects': state.projects.map((p) => p.toJson()).toList(),
-        'tasks': state.allTasks.map((t) => t.toJson()).toList(),
-        'members': state.allMembers.map((m) => m.toJson()).toList(),
-        'docs': state.allDocs.map((d) => d.toJson()).toList(),
-        'notifications': state.notifications.map((n) => n.toJson()).toList(),
-        'active_project_id': state.activeProjectId,
-      });
-    } catch (_) {}
+    final workspace = {
+      'projects': state.projects.map((p) => p.toJson()).toList(),
+      'tasks': state.allTasks.map((t) => t.toJson()).toList(),
+      'members': state.allMembers.map((m) => m.toJson()).toList(),
+      'docs': state.allDocs.map((d) => d.toJson()).toList(),
+      'notifications': state.notifications.map((n) => n.toJson()).toList(),
+      'active_project_id': state.activeProjectId,
+    };
+    if (state.isDemoSession) {
+      await _localDatabase.saveDemoWorkspace(workspace);
+    } else {
+      await _storage.saveWorkspaceCache(workspace);
+    }
   }
 
-  void loadDemoData() {
+  Future<String?> loadDemoData() async {
+    if (!state.isGuest) {
+      return 'Data demo hanya dapat dimuat dalam mode Guest.';
+    }
+
     final demoProjects = [
       const ProjectModel(
         id: 1,
         name: 'KantinGo — Pre-Order Kantin Kampus',
-        description: 'Aplikasi pre-order makanan kantin kampus untuk memangkas waktu antre saat jam istirahat kuliah.',
+        description:
+            'Aplikasi pre-order makanan kantin kampus untuk memangkas waktu antre saat jam istirahat kuliah.',
         deadline: '2026-12-15',
         theme: 'blue_campus',
       ),
       const ProjectModel(
         id: 2,
         name: 'KasKu — Transparansi Kas Mahasiswa',
-        description: 'Platform pencatatan iuran kas organisasi mahasiswa dengan bukti digital terverifikasi.',
+        description:
+            'Platform pencatatan iuran kas organisasi mahasiswa dengan bukti digital terverifikasi.',
         deadline: '2026-12-30',
         theme: 'purple_cooking',
       ),
@@ -398,7 +461,8 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
         id: 't1',
         projectId: 1,
         title: 'Rancang wireframe katalog kantin & nomor antrean',
-        description: 'Wireframe responsif untuk katalog kantin dan nomor antrean.',
+        description:
+            'Wireframe responsif untuk katalog kantin dan nomor antrean.',
         status: 'done',
         priority: 'medium',
         assigneeId: 1,
@@ -435,7 +499,8 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
         id: 't3',
         projectId: 1,
         title: 'Desain skema basis data pesanan & transaksi',
-        description: 'Relasi tabel mahasiswa, pesanan, menu, dan detail transaksi.',
+        description:
+            'Relasi tabel mahasiswa, pesanan, menu, dan detail transaksi.',
         status: 'done',
         priority: 'high',
         assigneeId: 2,
@@ -463,7 +528,8 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
         id: 't5',
         projectId: 1,
         title: 'Pengujian fungsionalitas & bab laporan tugas',
-        description: 'Uji alur checkout dan tulis bab pengujian untuk laporan tugas.',
+        description:
+            'Uji alur checkout dan tulis bab pengujian untuk laporan tugas.',
         status: 'todo',
         priority: 'medium',
         assigneeId: 1,
@@ -477,7 +543,8 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
         id: 't6',
         projectId: 2,
         title: 'Setup arsitektur project & skema kas iuran',
-        description: 'Struktur tabel kas, pencatatan transaksi masuk dan keluar.',
+        description:
+            'Struktur tabel kas, pencatatan transaksi masuk dan keluar.',
         status: 'done',
         priority: 'high',
         assigneeId: 4,
@@ -508,7 +575,8 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
         id: 'd1',
         projectId: 1,
         title: 'Product requirements',
-        url: 'https://docs.google.com/document/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/edit?usp=sharing',
+        url:
+            'https://docs.google.com/document/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/edit?usp=sharing',
         author: 'nahda',
         updatedAt: '30 minutes ago',
         type: 'google_doc',
@@ -532,22 +600,125 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
       activeProjectId: 1,
       notifications: _defaultNotifications(),
     );
-    _persistCache();
+    await _persistCache();
+    return null;
   }
 
   Future<void> setAuthenticatedSession(String token, UserModel user) async {
-    // Clear all previous workspace data before loading the new user's data
+    final isDemoSession = token.startsWith('local_demo_');
+    final cachedDemoWorkspace =
+        isDemoSession ? await _localDatabase.readDemoWorkspace() : null;
+    final demoWorkspace = cachedDemoWorkspace ?? _defaultDemoWorkspace();
+    final projects = (demoWorkspace['projects'] as List)
+        .whereType<Map<String, dynamic>>()
+        .map(ProjectModel.fromJson)
+        .toList();
+    final tasks = (demoWorkspace['tasks'] as List)
+        .whereType<Map<String, dynamic>>()
+        .map(TaskModel.fromJson)
+        .toList();
+    final members = (demoWorkspace['members'] as List)
+        .whereType<Map<String, dynamic>>()
+        .map(MemberModel.fromJson)
+        .toList();
+    final docs = (demoWorkspace['docs'] as List)
+        .whereType<Map<String, dynamic>>()
+        .map(ProjectDocModel.fromJson)
+        .toList();
+    final notifications = (demoWorkspace['notifications'] as List)
+        .whereType<Map<String, dynamic>>()
+        .map(NotificationItem.fromJson)
+        .toList();
+    final activeProjectId =
+        (demoWorkspace['active_project_id'] as num?)?.toInt();
+
     state = TeamlyState(
       initialized: true,
       token: token,
       user: user,
-      notifications: _defaultNotifications(),
+      projects: isDemoSession ? projects : const [],
+      activeProjectId: isDemoSession ? activeProjectId : null,
+      allTasks: isDemoSession ? tasks : const [],
+      allMembers: isDemoSession ? members : const [],
+      allDocs: isDemoSession ? docs : const [],
+      notifications: isDemoSession ? notifications : _defaultNotifications(),
     );
-    await _storage.clearWorkspaceCache();
+    if (!isDemoSession) await _storage.clearWorkspaceCache();
     await _authRepo.saveLocalSession(token, user);
+    if (isDemoSession && cachedDemoWorkspace == null) {
+      await _persistCache();
+    }
     if (state.isRealJwt) {
       await syncProjectsFromBackend();
     }
+  }
+
+  Map<String, dynamic> _defaultDemoWorkspace() {
+    const project = ProjectModel(
+      id: 1,
+      name: 'Teamly Demo Project',
+      description:
+          'Workspace demo bersama untuk mengelola tugas dan kolaborasi tim.',
+      ownerId: 2,
+      theme: 'blue_campus',
+    );
+    const members = [
+      MemberModel(
+        id: 2,
+        projectId: 1,
+        userId: 2,
+        name: 'Admin Teamly',
+        email: 'admin@teamly.com',
+        role: 'Project Manager',
+        colorHex: '#F97316',
+      ),
+      MemberModel(
+        id: 1,
+        projectId: 1,
+        userId: 1,
+        name: 'Nahda Fauziah Chaidir',
+        email: 'nafaucha@gmail.com',
+        role: 'Frontend Developer',
+        colorHex: '#0284C7',
+      ),
+    ];
+    const tasks = [
+      TaskModel(
+        id: 'demo_task_1',
+        projectId: 1,
+        title: 'Bangun tampilan utama aplikasi',
+        description:
+            'Implementasikan halaman utama berdasarkan rancangan UI/UX.',
+        status: 'doing',
+        priority: 'high',
+        assigneeId: 1,
+        assigneeName: 'Nahda Fauziah Chaidir',
+        category: 'Frontend Developer',
+        estimatedHours: 6,
+      ),
+      TaskModel(
+        id: 'demo_task_2',
+        projectId: 1,
+        title: 'Susun rencana kerja dan pembagian tugas',
+        description:
+            'Tentukan prioritas sprint, tenggat waktu, dan koordinasi tim.',
+        status: 'todo',
+        priority: 'medium',
+        assigneeId: 2,
+        assigneeName: 'Admin Teamly',
+        category: 'Project Manager',
+        estimatedHours: 3,
+      ),
+    ];
+    return {
+      'projects': [project.toJson()],
+      'tasks': tasks.map((task) => task.toJson()).toList(),
+      'members': members.map((member) => member.toJson()).toList(),
+      'docs': <Map<String, dynamic>>[],
+      'notifications':
+          _defaultNotifications().map((item) => item.toJson()).toList(),
+      'active_project_id': project.id,
+    };
   }
 
   Future<void> logout() async {
@@ -567,7 +738,9 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
       final remoteProjects = await _projectRepo.getProjects();
       if (!state.isRealJwt) return;
       int? activePid = state.activeProjectId;
-      if (remoteProjects.isNotEmpty && (activePid == null || !remoteProjects.any((p) => p.id == activePid))) {
+      if (remoteProjects.isNotEmpty &&
+          (activePid == null ||
+              !remoteProjects.any((p) => p.id == activePid))) {
         activePid = remoteProjects.first.id;
       } else if (remoteProjects.isEmpty) {
         activePid = null;
@@ -604,16 +777,22 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
       final remoteLogs = results[2];
 
       final memberById = {for (final m in remoteMembers) m.id: m.name};
-      final existingComments = {for (final t in state.allTasks) t.id: t.comments};
+      final existingComments = {
+        for (final t in state.allTasks) t.id: t.comments
+      };
       final enrichedTasks = remoteTasks
           .map((t) => t.copyWith(
-                assigneeName: t.assigneeId != null ? (memberById[t.assigneeId] ?? 'Anggota') : 'Unassigned',
+                assigneeName: t.assigneeId != null
+                    ? (memberById[t.assigneeId] ?? 'Anggota')
+                    : 'Unassigned',
                 comments: existingComments[t.id] ?? t.comments,
               ))
           .toList();
 
-      final otherTasks = state.allTasks.where((t) => t.projectId != projectId).toList();
-      final otherMembers = state.allMembers.where((m) => m.projectId != projectId).toList();
+      final otherTasks =
+          state.allTasks.where((t) => t.projectId != projectId).toList();
+      final otherMembers =
+          state.allMembers.where((m) => m.projectId != projectId).toList();
 
       final mappedNotifs = remoteLogs
           .whereType<Map<String, dynamic>>()
@@ -631,7 +810,8 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
       state = state.copyWith(
         allTasks: [...otherTasks, ...enrichedTasks],
         allMembers: [...otherMembers, ...remoteMembers],
-        notifications: mappedNotifs.isNotEmpty ? mappedNotifs : state.notifications,
+        notifications:
+            mappedNotifs.isNotEmpty ? mappedNotifs : state.notifications,
       );
       await _persistCache();
     } catch (_) {}
@@ -650,6 +830,7 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
     String? deadline,
     String theme = 'blue_campus',
   }) async {
+    if (!state.isProjectLeader) return;
     final tempId = DateTime.now().millisecondsSinceEpoch;
     final newProj = ProjectModel(
       id: tempId,
@@ -665,7 +846,7 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
       userId: state.user?.id,
       name: state.user?.name ?? 'Project Leader',
       email: state.user?.email ?? 'leader@teamly.app',
-      role: 'Project Leader',
+      role: 'Project Manager',
       colorHex: '#F97316',
     );
 
@@ -673,7 +854,8 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
       id: 'doc_${tempId}_1',
       projectId: tempId,
       title: 'Product Requirements Document (PRD)',
-      url: 'https://docs.google.com/document/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/edit?usp=sharing',
+      url:
+          'https://docs.google.com/document/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/edit?usp=sharing',
       author: state.user?.name ?? 'nahda',
       updatedAt: 'Baru saja',
       type: 'google_doc',
@@ -703,15 +885,20 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
         final created = await _projectRepo.createProject({
           'name': name,
           'description': description,
-          'deadline': (deadline != null && deadline.isNotEmpty) ? deadline : null,
+          'deadline':
+              (deadline != null && deadline.isNotEmpty) ? deadline : null,
         });
         final createdWithOwner = created.copyWith(
           ownerId: created.ownerId != 0 ? created.ownerId : state.user?.id,
         );
         state = state.copyWith(
-          projects: state.projects.map((p) => p.id == tempId ? createdWithOwner : p).toList(),
+          projects: state.projects
+              .map((p) => p.id == tempId ? createdWithOwner : p)
+              .toList(),
           allMembers: state.allMembers
-              .map((m) => m.projectId == tempId ? m.copyWith(projectId: createdWithOwner.id) : m)
+              .map((m) => m.projectId == tempId
+                  ? m.copyWith(projectId: createdWithOwner.id)
+                  : m)
               .toList(),
           activeProjectId: createdWithOwner.id,
         );
@@ -722,7 +909,9 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
   }
 
   Future<void> deleteProject(int projectId) async {
-    final nextProjects = state.projects.where((p) => p.id != projectId).toList();
+    if (!state.isProjectLeader) return;
+    final nextProjects =
+        state.projects.where((p) => p.id != projectId).toList();
     final nextActive = state.activeProjectId == projectId
         ? (nextProjects.isNotEmpty ? nextProjects.first.id : null)
         : state.activeProjectId;
@@ -730,7 +919,8 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
     state = state.copyWith(
       projects: nextProjects,
       allTasks: state.allTasks.where((t) => t.projectId != projectId).toList(),
-      allMembers: state.allMembers.where((m) => m.projectId != projectId).toList(),
+      allMembers:
+          state.allMembers.where((m) => m.projectId != projectId).toList(),
       activeProjectId: nextActive,
       clearActiveProject: nextActive == null,
     );
@@ -744,6 +934,7 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
   }
 
   Future<void> applyIdeaAsProject(ProjectIdeaCardModel idea) async {
+    if (!state.isProjectLeader) return;
     final tempId = DateTime.now().millisecondsSinceEpoch;
     final newProj = ProjectModel(
       id: tempId,
@@ -758,7 +949,7 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
       userId: state.user?.id,
       name: state.user?.name ?? 'Project Leader',
       email: state.user?.email ?? 'leader@teamly.app',
-      role: 'Project Leader',
+      role: 'Project Manager',
       colorHex: '#F97316',
     );
     const slots = ['08.30', '10.30', '13.00', '15.30', '17.00'];
@@ -774,15 +965,7 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
         priority: t.priority,
         estimatedHours: t.estimatedHours,
         assigneeName: 'Unassigned',
-        category: i == 0
-            ? 'UI/UX'
-            : i == 1
-                ? 'Database'
-                : i == 2
-                    ? 'Backend'
-                    : i == 3
-                        ? 'Frontend'
-                        : 'Testing',
+        category: t.role.isNotEmpty ? t.role : 'Task',
         timeSlot: slots[i % slots.length],
       ));
     }
@@ -791,7 +974,8 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
       id: 'doc_${tempId}_1',
       projectId: tempId,
       title: '${idea.name} — PRD & Fitur',
-      url: 'https://docs.google.com/document/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/edit?usp=sharing',
+      url:
+          'https://docs.google.com/document/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/edit?usp=sharing',
       author: state.user?.name ?? 'nahda',
       updatedAt: 'Baru saja',
       type: 'google_doc',
@@ -819,12 +1003,18 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
           ownerId: created.ownerId != 0 ? created.ownerId : state.user?.id,
         );
         state = state.copyWith(
-          projects: state.projects.map((p) => p.id == tempId ? createdWithOwner : p).toList(),
+          projects: state.projects
+              .map((p) => p.id == tempId ? createdWithOwner : p)
+              .toList(),
           allMembers: state.allMembers
-              .map((m) => m.projectId == tempId ? m.copyWith(projectId: createdWithOwner.id) : m)
+              .map((m) => m.projectId == tempId
+                  ? m.copyWith(projectId: createdWithOwner.id)
+                  : m)
               .toList(),
           allTasks: state.allTasks
-              .map((task) => task.projectId == tempId ? task.copyWith(projectId: createdWithOwner.id) : task)
+              .map((task) => task.projectId == tempId
+                  ? task.copyWith(projectId: createdWithOwner.id)
+                  : task)
               .toList(),
           activeProjectId: createdWithOwner.id,
         );
@@ -857,7 +1047,7 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
     String timeSlot = '10.00',
   }) async {
     final project = state.currentProject;
-    if (project == null) return;
+    if (project == null || !state.isProjectLeader) return;
 
     MemberModel? member;
     for (final m in state.currentMembers) {
@@ -884,7 +1074,8 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
     );
 
     state = state.copyWith(allTasks: [task, ...state.allTasks]);
-    _addNotification(title, 'Tugas baru ditambahkan', recipient: task.assigneeName);
+    _addNotification(title, 'Tugas baru ditambahkan',
+        recipient: task.assigneeName);
     await _persistCache();
 
     if (state.isRealJwt) {
@@ -894,7 +1085,8 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
           'description': description,
           'status': status,
           'priority': priority,
-          'deadline': (deadline != null && deadline.isNotEmpty) ? deadline : null,
+          'deadline':
+              (deadline != null && deadline.isNotEmpty) ? deadline : null,
           'estimated_hours': estimatedHours,
           'assignee_id': assigneeId,
         });
@@ -904,7 +1096,8 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
           timeSlot: timeSlot,
         );
         state = state.copyWith(
-          allTasks: state.allTasks.map((t) => t.id == tempId ? synced : t).toList(),
+          allTasks:
+              state.allTasks.map((t) => t.id == tempId ? synced : t).toList(),
         );
         await _persistCache();
       } catch (_) {}
@@ -912,9 +1105,13 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
   }
 
   Future<String?> updateTask(TaskModel updated) async {
+    if (!state.isProjectLeader) {
+      return 'Hanya Project Manager yang dapat mengubah tugas.';
+    }
     final previous = state.allTasks;
     state = state.copyWith(
-      allTasks: state.allTasks.map((t) => t.id == updated.id ? updated : t).toList(),
+      allTasks:
+          state.allTasks.map((t) => t.id == updated.id ? updated : t).toList(),
     );
     _addNotification(
       updated.title,
@@ -931,7 +1128,10 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
                 'description': updated.description,
                 'status': updated.status,
                 'priority': updated.priority,
-                'deadline': (updated.deadline != null && updated.deadline!.isNotEmpty) ? updated.deadline : null,
+                'deadline':
+                    (updated.deadline != null && updated.deadline!.isNotEmpty)
+                        ? updated.deadline
+                        : null,
                 'estimated_hours': updated.estimatedHours,
                 'assignee_id': updated.assigneeId,
               }
@@ -944,7 +1144,9 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
           comments: updated.comments,
         );
         state = state.copyWith(
-          allTasks: state.allTasks.map((t) => t.id == updated.id ? synced : t).toList(),
+          allTasks: state.allTasks
+              .map((t) => t.id == updated.id ? synced : t)
+              .toList(),
         );
         await _persistCache();
       } catch (e) {
@@ -960,10 +1162,12 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
   }
 
   Future<void> deleteTask(TaskModel task) async {
+    if (!state.isProjectLeader) return;
     state = state.copyWith(
       allTasks: state.allTasks.where((t) => t.id != task.id).toList(),
     );
-    _addNotification(task.title, 'Tugas dihapus dari sprint', recipient: task.assigneeName);
+    _addNotification(task.title, 'Tugas dihapus dari sprint',
+        recipient: task.assigneeName);
     await _persistCache();
 
     if (state.isRealJwt) {
@@ -973,28 +1177,51 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
     }
   }
 
-  Future<void> addComment(TaskModel task, String text) async {
-    final author = state.user?.name ?? (task.assigneeName != 'Unassigned' ? task.assigneeName : 'Anggota Tim');
+  Future<String?> addComment(TaskModel task, String text) async {
+    final trimmedText = text.trim();
+    if (trimmedText.isEmpty) return null;
+    final author = state.user?.name ??
+        (task.assigneeName != 'Unassigned' ? task.assigneeName : 'Anggota Tim');
     final comment = TaskComment(
       id: 'cmt_${DateTime.now().millisecondsSinceEpoch}',
       author: author,
-      role: state.isProjectLeader ? 'Project Leader' : 'Anggota Tim',
-      text: text.trim(),
+      role: state.currentUserMember?.role ?? state.user?.role ?? 'Anggota Tim',
+      text: trimmedText,
       time: 'Baru saja',
     );
+    final previous = state.allTasks;
     final updated = task.copyWith(comments: [...task.comments, comment]);
     state = state.copyWith(
-      allTasks: state.allTasks.map((t) => t.id == task.id ? updated : t).toList(),
+      allTasks:
+          state.allTasks.map((t) => t.id == task.id ? updated : t).toList(),
     );
-    _addNotification(task.title, 'Feedback baru dari $author', recipient: task.assigneeName);
+    _addNotification(task.title, 'Feedback baru dari $author',
+        recipient: task.assigneeName);
     await _persistCache();
 
     if (state.isRealJwt) {
       try {
-        await _taskRepo.addComment(task.id, text.trim());
-        await loadProjectData(task.projectId);
-      } catch (_) {}
+        final savedComment = await _taskRepo.addComment(task.id, trimmedText);
+        final currentTask =
+            state.allTasks.firstWhere((item) => item.id == task.id);
+        final savedTask = currentTask.copyWith(
+          comments: currentTask.comments
+              .map((item) => item.id == comment.id ? savedComment : item)
+              .toList(),
+        );
+        state = state.copyWith(
+          allTasks: state.allTasks
+              .map((item) => item.id == task.id ? savedTask : item)
+              .toList(),
+        );
+        await _persistCache();
+      } catch (error) {
+        state = state.copyWith(allTasks: previous);
+        await _persistCache();
+        return ApiClient.errorMessage(error, 'Gagal mengirim komentar');
+      }
     }
+    return null;
   }
 
   Future<void> loadTaskComments(TaskModel task) async {
@@ -1003,38 +1230,56 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
       final remote = await _taskRepo.getComments(task.id);
       final updated = task.copyWith(comments: remote);
       state = state.copyWith(
-        allTasks: state.allTasks.map((t) => t.id == task.id ? updated : t).toList(),
+        allTasks:
+            state.allTasks.map((t) => t.id == task.id ? updated : t).toList(),
       );
     } catch (_) {}
   }
 
-  Future<void> addMember({
+  Future<String?> addMember({
     required String name,
     required String email,
     required String colorHex,
+    String role = 'Member',
   }) async {
     final project = state.currentProject;
-    if (project == null) return;
+    if (project == null) return 'Pilih project terlebih dahulu.';
+    if (!state.isProjectLeader) {
+      return 'Hanya Project Manager yang dapat menambahkan anggota.';
+    }
     final tempId = DateTime.now().millisecondsSinceEpoch;
-    const memberRole = 'Member';
+    final normalizedEmail = email.trim().toLowerCase();
+    if (state.currentMembers.any(
+      (member) => member.email.toLowerCase() == normalizedEmail,
+    )) {
+      return 'Email tersebut sudah terdaftar di project ini.';
+    }
+    final knownUserId = switch (normalizedEmail) {
+      'nafaucha@gmail.com' => 1,
+      'admin@teamly.com' => 2,
+      _ => null,
+    };
     final member = MemberModel(
-      id: tempId,
+      id: state.isDemoSession ? (knownUserId ?? tempId) : tempId,
       projectId: project.id,
+      userId: knownUserId,
       name: name,
-      email: email,
-      role: memberRole,
+      email: normalizedEmail,
+      role: role,
       colorHex: colorHex,
     );
+    final previousMembers = state.allMembers;
     state = state.copyWith(allMembers: [...state.allMembers, member]);
-    _addNotification(project.name, 'Anggota baru $name bergabung', recipient: name);
+    _addNotification(project.name, 'Anggota baru $name bergabung',
+        recipient: name);
     await _persistCache();
 
     if (state.isRealJwt) {
       try {
         final created = await _teamRepo.addMember(project.id, {
           'name': name,
-          'email': email,
-          'role': memberRole,
+          'email': normalizedEmail,
+          'role': role,
         });
         state = state.copyWith(
           allMembers: state.allMembers
@@ -1045,15 +1290,20 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
                       userId: created.userId,
                       name: created.name,
                       email: created.email,
-                      role: memberRole,
+                      role: role,
                       colorHex: colorHex,
                     )
                   : m)
               .toList(),
         );
         await _persistCache();
-      } catch (_) {}
+      } catch (error) {
+        state = state.copyWith(allMembers: previousMembers);
+        await _persistCache();
+        return ApiClient.errorMessage(error, 'Gagal menambahkan anggota');
+      }
     }
+    return null;
   }
 
   Future<void> addSubtask(String taskId, String title) async {
@@ -1105,6 +1355,7 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
   }
 
   Future<void> removeMember(MemberModel member) async {
+    if (!state.isProjectLeader) return;
     state = state.copyWith(
       allMembers: state.allMembers.where((m) => m.id != member.id).toList(),
     );
@@ -1121,7 +1372,10 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
     final trimmed = message.trim();
     if (trimmed.isEmpty) return;
     state = state.copyWith(
-      chatMessages: [...state.chatMessages, ChatMessage(text: trimmed, isUser: true)],
+      chatMessages: [
+        ...state.chatMessages,
+        ChatMessage(text: trimmed, isUser: true)
+      ],
     );
 
     final project = state.currentProject;
@@ -1134,7 +1388,8 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
         answer = (res['answer'] ?? '').toString();
         provider = (res['provider'] ?? 'gemini').toString();
       } catch (_) {
-        answer = _aiRepo.localChatFallback(trimmed, project, state.currentTasks);
+        answer =
+            _aiRepo.localChatFallback(trimmed, project, state.currentTasks);
       }
     } else {
       answer = _aiRepo.localChatFallback(trimmed, project, state.currentTasks);
@@ -1150,12 +1405,14 @@ class TeamlyNotifier extends StateNotifier<TeamlyState> {
 
   void markAllNotificationsRead() {
     state = state.copyWith(
-      notifications: state.notifications.map((n) => n.copyWith(unread: false)).toList(),
+      notifications:
+          state.notifications.map((n) => n.copyWith(unread: false)).toList(),
     );
     _persistCache();
   }
 
-  void _addNotification(String taskTitle, String action, {String recipient = 'Anggota Tim'}) {
+  void _addNotification(String taskTitle, String action,
+      {String recipient = 'Anggota Tim'}) {
     final item = NotificationItem(
       id: DateTime.now().millisecondsSinceEpoch,
       title: 'Aktivitas Tugas',

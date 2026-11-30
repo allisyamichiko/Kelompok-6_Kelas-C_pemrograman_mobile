@@ -68,7 +68,11 @@ class ProfileScreen extends ConsumerWidget {
                       if (!state.isGuest) ...[
                         const SizedBox(height: 8),
                         Text(
-                          state.isProjectLeader ? 'Project Leader' : 'Team Member',
+                          state.isProjectLeader
+                              ? 'Project Manager'
+                              : (state.currentUserMember?.role ??
+                                  state.user?.role ??
+                                  'Team Member'),
                           style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
                         ),
                       ],

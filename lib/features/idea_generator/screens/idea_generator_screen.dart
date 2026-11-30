@@ -12,7 +12,8 @@ class IdeaGeneratorScreen extends ConsumerStatefulWidget {
   final VoidCallback onProjectCreated;
 
   @override
-  ConsumerState<IdeaGeneratorScreen> createState() => _IdeaGeneratorScreenState();
+  ConsumerState<IdeaGeneratorScreen> createState() =>
+      _IdeaGeneratorScreenState();
 }
 
 class _IdeaGeneratorScreenState extends ConsumerState<IdeaGeneratorScreen> {
@@ -27,45 +28,122 @@ class _IdeaGeneratorScreenState extends ConsumerState<IdeaGeneratorScreen> {
   List<ProjectIdeaCardModel> _ideas = [];
 
   static const _domains = [
-    ('kampus', 'Seputar Kampus & Kuliah', 'Antrean kantin, jadwal kuliah, peminjaman lab', Icons.school_rounded),
-    ('bisnis', 'Bisnis & Toko Kecil', 'Kasir UMKM, katalog jualan, stok barang', Icons.storefront_rounded),
-    ('lingkungan', 'Sosial & Warga', 'Bank sampah, donasi makanan, info warga', Icons.eco_rounded),
-    ('lifestyle', 'Hobi & Gaya Hidup', 'Olahraga, resep anak kos, jadwal harian', Icons.fitness_center_rounded),
-    ('organisasi', 'Organisasi & Komunitas', 'Iuran kas kelompok, voting, acara', Icons.handshake_rounded),
-    ('produktivitas', 'Belajar & Produktivitas', 'Belajar kelompok, pengingat tugas', Icons.schedule_rounded),
+    (
+      'kampus',
+      'Seputar Kampus & Kuliah',
+      'Antrean kantin, jadwal kuliah, peminjaman lab',
+      Icons.school_rounded
+    ),
+    (
+      'bisnis',
+      'Bisnis & Toko Kecil',
+      'Kasir UMKM, katalog jualan, stok barang',
+      Icons.storefront_rounded
+    ),
+    (
+      'lingkungan',
+      'Sosial & Warga',
+      'Bank sampah, donasi makanan, info warga',
+      Icons.eco_rounded
+    ),
+    (
+      'lifestyle',
+      'Hobi & Gaya Hidup',
+      'Olahraga, resep anak kos, jadwal harian',
+      Icons.fitness_center_rounded
+    ),
+    (
+      'organisasi',
+      'Organisasi & Komunitas',
+      'Iuran kas kelompok, voting, acara',
+      Icons.handshake_rounded
+    ),
+    (
+      'produktivitas',
+      'Belajar & Produktivitas',
+      'Belajar kelompok, pengingat tugas',
+      Icons.schedule_rounded
+    ),
   ];
 
   static const _platforms = [
-    ('Mobile App', 'Aplikasi HP', 'Aplikasi native Android / iOS dengan Flutter'),
-    ('Web App', 'Website di Browser', 'Mudah dibuka di HP dan laptop tanpa instalasi'),
-    ('Sistem Informasi', 'Kasir & Pengolah Data', 'Fokus formulir input data dan laporan rapi'),
-    ('AI & Smart System', 'Aplikasi Cerdas', 'Dilengkapi rekomendasi otomatis pintar'),
+    (
+      'Mobile App',
+      'Aplikasi HP',
+      'Aplikasi native Android / iOS dengan Flutter'
+    ),
+    (
+      'Web App',
+      'Website di Browser',
+      'Mudah dibuka di HP dan laptop tanpa instalasi'
+    ),
+    (
+      'Sistem Informasi',
+      'Kasir & Pengolah Data',
+      'Fokus formulir input data dan laporan rapi'
+    ),
+    (
+      'AI & Smart System',
+      'Aplikasi Cerdas',
+      'Dilengkapi rekomendasi otomatis pintar'
+    ),
   ];
 
   static const _teamSizes = [
     (1, 'Sendiri (1 Orang)', 'Tugas perorangan mandiri'),
     (2, 'Berdua (2 Orang)', 'Bagi dua: tampilan & sistem data'),
     (3, 'Bertiga (3 Orang)', 'Tampilan, logika, dan laporan'),
-    (4, 'Tim Rame-rame (4-5 Orang)', 'Tim lengkap dengan penguji & dokumentasi'),
+    (4, 'Tim 4 Orang', 'Tampilan, backend, pengujian, dan koordinasi'),
+    (5, 'Tim 5 Orang', 'Tambahkan spesialis database dan dokumentasi'),
+    (6, 'Lebih dari 5 Orang (6+)', 'Bagi pekerjaan ke role yang lebih spesifik'),
+    (8, 'Tim Besar (8+ Orang)', 'Tambahkan DevOps, product, dan analis data'),
   ];
 
   static const _durations = [
-    ('quick', 'Cepat (< 2 Minggu)', 'Fokus fitur inti yang simpel dan cepat selesai'),
-    ('medium', 'Standar (~ 1 Bulan)', 'Waktu cukup untuk tampilan rapi dan laporan'),
-    ('long', 'Panjang (> 1 Bulan)', 'Leluasa membuat fitur lengkap untuk portofolio'),
+    (
+      'quick',
+      'Cepat (< 2 Minggu)',
+      'Fokus fitur inti yang simpel dan cepat selesai'
+    ),
+    (
+      'medium',
+      'Standar (~ 1 Bulan)',
+      'Waktu cukup untuk tampilan rapi dan laporan'
+    ),
+    (
+      'long',
+      'Panjang (> 1 Bulan)',
+      'Leluasa membuat fitur lengkap untuk portofolio'
+    ),
   ];
 
   static const _difficulties = [
-    ('easy', 'Mudah & Ramah Pemula', 'Alur simpel dan kode tidak rumit dipahami'),
+    (
+      'easy',
+      'Mudah & Ramah Pemula',
+      'Alur simpel dan kode tidak rumit dipahami'
+    ),
     ('standard', 'Standar Tugas Kuliah', 'Pas untuk target nilai bagus dosen'),
     ('ambitious', 'Menantang & Keren', 'Banyak fitur seru untuk portofolio'),
   ];
 
   static const _features = [
-    ('crud', 'Pencatatan & Riwayat Data', 'Input, edit, cari, dan hapus data dengan rapi'),
+    (
+      'crud',
+      'Pencatatan & Riwayat Data',
+      'Input, edit, cari, dan hapus data dengan rapi'
+    ),
     ('auth', 'Login Akun & Akses Pengguna', 'Bedakan akun Admin dan Anggota'),
-    ('notif', 'Pengingat & Notifikasi', 'Pengingat otomatis batas waktu atau perubahan tugas'),
-    ('report', 'Ringkasan & Laporan Visual', 'Grafik visual dan rangkuman data otomatis'),
+    (
+      'notif',
+      'Pengingat & Notifikasi',
+      'Pengingat otomatis batas waktu atau perubahan tugas'
+    ),
+    (
+      'report',
+      'Ringkasan & Laporan Visual',
+      'Grafik visual dan rangkuman data otomatis'
+    ),
   ];
 
   Future<void> _runAnalysis() async {
@@ -92,11 +170,22 @@ class _IdeaGeneratorScreenState extends ConsumerState<IdeaGeneratorScreen> {
 
   Future<void> _selectIdea(ProjectIdeaCardModel idea) async {
     if (!ensureAuthenticated(context, ref, 'menerapkan ide project AI')) return;
+    if (!ref.read(teamlyProvider).isProjectLeader) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content:
+              Text('Hanya Project Manager yang dapat membuat project dari ide.'),
+        ),
+      );
+      return;
+    }
     await ref.read(teamlyProvider.notifier).applyIdeaAsProject(idea);
     if (!mounted) return;
     setState(() => _step = 0);
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Project "${idea.name}" dibuat! Anda adalah Project Leader.')),
+      SnackBar(
+          content: Text(
+              'Project "${idea.name}" dibuat! Anda adalah Project Manager.')),
     );
     widget.onProjectCreated();
   }
@@ -105,7 +194,8 @@ class _IdeaGeneratorScreenState extends ConsumerState<IdeaGeneratorScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Temukan Ide', style: TextStyle(fontWeight: FontWeight.w700)),
+        title: const Text('Temukan Ide',
+            style: TextStyle(fontWeight: FontWeight.w700)),
         actions: [
           if (_step > 0 && _step < 7)
             TextButton(
@@ -160,30 +250,35 @@ class _IdeaGeneratorScreenState extends ConsumerState<IdeaGeneratorScreen> {
               Text(
                 'Jawab 6 pertanyaan singkat untuk mendapatkan 3 rekomendasi ide project lengkap dengan fitur, tech stack, dan daftar tugas awal.',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.45),
+                style: TextStyle(
+                    color: Colors.white70, fontSize: 13, height: 1.45),
               ),
             ],
           ),
         ),
         const SizedBox(height: 20),
-        const Text('Cara Kerja', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        const Text('Cara Kerja',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
         const SizedBox(height: 12),
         const _IntroStepTile(
           stepNumber: '1',
           title: 'Pilih Minat & Platform',
-          subtitle: 'Tentukan bidang masalah, platform aplikasi, dan ukuran tim.',
+          subtitle:
+              'Tentukan bidang masalah, platform aplikasi, dan ukuran tim.',
           icon: Icons.tune_rounded,
         ),
         const _IntroStepTile(
           stepNumber: '2',
           title: 'Dapatkan 3 Rekomendasi Konsep',
-          subtitle: 'Sistem merumuskan konsep project yang realistis dan siap dikerjakan.',
+          subtitle:
+              'Sistem merumuskan konsep project yang realistis dan siap dikerjakan.',
           icon: Icons.lightbulb_outline_rounded,
         ),
         const _IntroStepTile(
           stepNumber: '3',
           title: 'Otomatis Jadi Workspace',
-          subtitle: 'Anda langsung menjadi Project Leader dan daftar tugas sprint siap dikelola.',
+          subtitle:
+              'Anda langsung menjadi Project Leader dan daftar tugas sprint siap dikelola.',
           icon: Icons.rocket_launch_rounded,
         ),
         const SizedBox(height: 20),
@@ -217,9 +312,14 @@ class _IdeaGeneratorScreenState extends ConsumerState<IdeaGeneratorScreen> {
                 children: [
                   Text(
                     'Langkah $_step dari 6',
-                    style: const TextStyle(color: AppTheme.primaryDark, fontWeight: FontWeight.w700, fontSize: 12),
+                    style: const TextStyle(
+                        color: AppTheme.primaryDark,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12),
                   ),
-                  Text('${((_step / 6) * 100).round()}%', style: const TextStyle(color: AppTheme.muted, fontSize: 12)),
+                  Text('${((_step / 6) * 100).round()}%',
+                      style:
+                          const TextStyle(color: AppTheme.muted, fontSize: 12)),
                 ],
               ),
               const SizedBox(height: 8),
@@ -235,7 +335,8 @@ class _IdeaGeneratorScreenState extends ConsumerState<IdeaGeneratorScreen> {
               const SizedBox(height: 16),
               Text(
                 stepTitles[_step - 1],
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                style:
+                    const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
               ),
             ],
           ),
@@ -252,21 +353,27 @@ class _IdeaGeneratorScreenState extends ConsumerState<IdeaGeneratorScreen> {
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
             child: Row(
               children: [
-                if (_step > 1)
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => setState(() => _step--),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(48),
-                        side: const BorderSide(color: AppTheme.borderStrong),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                      ),
-                      child: const Text('Sebelumnya'),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _step > 1 ? () => setState(() => _step--) : null,
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      side: const BorderSide(color: AppTheme.borderStrong),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14)),
+                    ),
+                    icon: const Icon(Icons.arrow_back_rounded, size: 16),
+                    label: const Text(
+                      'Sebelumnya',
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                if (_step > 1) const SizedBox(width: 12),
+                ),
+                const SizedBox(width: 12),
                 Expanded(
-                  flex: 2,
                   child: FilledButton(
                     onPressed: _analyzing
                         ? null
@@ -280,17 +387,33 @@ class _IdeaGeneratorScreenState extends ConsumerState<IdeaGeneratorScreen> {
                     style: FilledButton.styleFrom(
                       backgroundColor: AppTheme.primary,
                       minimumSize: const Size.fromHeight(48),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14)),
                     ),
                     child: _analyzing
                         ? const SizedBox(
                             width: 20,
                             height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                            child: CircularProgressIndicator(
+                                strokeWidth: 2, color: Colors.white),
                           )
-                        : Text(
-                            _step < 6 ? 'Selanjutnya' : '✨ Temukan Rekomendasi Ide',
-                            style: const TextStyle(fontWeight: FontWeight.w700),
+                        : Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  _step < 6 ? 'Selanjutnya' : 'Temukan Ide',
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w700),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              const Icon(Icons.arrow_forward_rounded, size: 16),
+                            ],
                           ),
                   ),
                 ),
@@ -378,7 +501,9 @@ class _IdeaGeneratorScreenState extends ConsumerState<IdeaGeneratorScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('🎯 3 Rekomendasi Ide Project', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                Text('🎯 3 Rekomendasi Ide Project',
+                    style:
+                        TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
                 SizedBox(height: 4),
                 Text(
                   'Pilih ide terbaik untuk otomatis membuat workspace dan daftar tugas sprint.',
@@ -408,9 +533,13 @@ class _IdeaGeneratorScreenState extends ConsumerState<IdeaGeneratorScreen> {
                         ? [const Color(0xFF3B82F6), const Color(0xFF1D4ED8)]
                         : idx == 2
                             ? [const Color(0xFFF97316), const Color(0xFFEA580C)]
-                            : [const Color(0xFF8B5CF6), const Color(0xFF6D28D9)],
+                            : [
+                                const Color(0xFF8B5CF6),
+                                const Color(0xFF6D28D9)
+                              ],
                   ),
-                  borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+                  borderRadius:
+                      const BorderRadius.vertical(top: Radius.circular(18)),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -418,12 +547,17 @@ class _IdeaGeneratorScreenState extends ConsumerState<IdeaGeneratorScreen> {
                     Row(
                       children: [
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 3),
                           decoration: BoxDecoration(
                             color: Colors.white.withValues(alpha: 0.2),
                             borderRadius: BorderRadius.circular(8),
                           ),
-                          child: Text(idea.category, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
+                          child: Text(idea.category,
+                              style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600)),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
@@ -431,15 +565,22 @@ class _IdeaGeneratorScreenState extends ConsumerState<IdeaGeneratorScreen> {
                             idea.difficulty,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: Colors.white70, fontSize: 11),
+                            style: const TextStyle(
+                                color: Colors.white70, fontSize: 11),
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 10),
-                    Text(idea.name, style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800)),
+                    Text(idea.name,
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800)),
                     const SizedBox(height: 4),
-                    Text(idea.tagline, style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
+                    Text(idea.tagline,
+                        style: const TextStyle(
+                            color: Colors.white70, fontSize: 12.5)),
                   ],
                 ),
               ),
@@ -448,9 +589,12 @@ class _IdeaGeneratorScreenState extends ConsumerState<IdeaGeneratorScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(idea.description, style: const TextStyle(fontSize: 13, height: 1.45)),
+                    Text(idea.description,
+                        style: const TextStyle(fontSize: 13, height: 1.45)),
                     const SizedBox(height: 12),
-                    const Text('Fitur Utama:', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                    const Text('Fitur Utama:',
+                        style: TextStyle(
+                            fontWeight: FontWeight.w700, fontSize: 13)),
                     const SizedBox(height: 6),
                     ...idea.features.map(
                       (f) => Padding(
@@ -458,9 +602,12 @@ class _IdeaGeneratorScreenState extends ConsumerState<IdeaGeneratorScreen> {
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Icon(Icons.check_circle_rounded, size: 16, color: AppTheme.success),
+                            const Icon(Icons.check_circle_rounded,
+                                size: 16, color: AppTheme.success),
                             const SizedBox(width: 8),
-                            Expanded(child: Text(f, style: const TextStyle(fontSize: 12.5))),
+                            Expanded(
+                                child: Text(f,
+                                    style: const TextStyle(fontSize: 12.5))),
                           ],
                         ),
                       ),
@@ -471,9 +618,11 @@ class _IdeaGeneratorScreenState extends ConsumerState<IdeaGeneratorScreen> {
                       runSpacing: 6,
                       children: idea.techStack
                           .map((t) => Chip(
-                                label: Text(t, style: const TextStyle(fontSize: 11.5)),
+                                label: Text(t,
+                                    style: const TextStyle(fontSize: 11.5)),
                                 backgroundColor: AppTheme.canvas,
-                                side: const BorderSide(color: AppTheme.borderSubtle),
+                                side: const BorderSide(
+                                    color: AppTheme.borderSubtle),
                                 visualDensity: VisualDensity.compact,
                               ))
                           .toList(),
@@ -486,10 +635,12 @@ class _IdeaGeneratorScreenState extends ConsumerState<IdeaGeneratorScreen> {
                         style: FilledButton.styleFrom(
                           backgroundColor: AppTheme.primary,
                           minimumSize: const Size.fromHeight(46),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12)),
                         ),
                         icon: const Icon(Icons.rocket_launch_rounded, size: 18),
-                        label: const Text('Pilih Ide Ini & Buka Workspace', style: TextStyle(fontWeight: FontWeight.w700)),
+                        label: const Text('Pilih Ide Ini & Buka Workspace',
+                            style: TextStyle(fontWeight: FontWeight.w700)),
                       ),
                     ),
                   ],
@@ -543,16 +694,21 @@ class _OptionCard extends StatelessWidget {
                 color: selected ? AppTheme.primary : AppTheme.canvas,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Icon(icon, color: selected ? Colors.white : AppTheme.muted, size: 22),
+              child: Icon(icon,
+                  color: selected ? Colors.white : AppTheme.muted, size: 22),
             ),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                  Text(title,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w700, fontSize: 14)),
                   const SizedBox(height: 2),
-                  Text(subtitle, style: const TextStyle(color: AppTheme.muted, fontSize: 12)),
+                  Text(subtitle,
+                      style:
+                          const TextStyle(color: AppTheme.muted, fontSize: 12)),
                 ],
               ),
             ),
@@ -615,9 +771,13 @@ class _IntroStepTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+                Text(title,
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w700, fontSize: 13.5)),
                 const SizedBox(height: 2),
-                Text(subtitle, style: const TextStyle(color: AppTheme.muted, fontSize: 12)),
+                Text(subtitle,
+                    style:
+                        const TextStyle(color: AppTheme.muted, fontSize: 12)),
               ],
             ),
           ),

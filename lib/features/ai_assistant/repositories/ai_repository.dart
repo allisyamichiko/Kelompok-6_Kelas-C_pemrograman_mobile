@@ -75,15 +75,27 @@ class AiRepository {
     required int memberCount,
     required String platform,
   }) {
-    const rolePresets = [
-      ['Project Lead & Fullstack Developer'],
-      ['Project Lead & Frontend Developer', 'Backend & Database Engineer'],
-      ['UI/UX Designer & Frontend', 'Backend & Database Engineer', 'QA Tester & Dokumentasi'],
-      ['Project Manager & UI/UX', 'Frontend Developer', 'Backend & Database Engineer', 'QA & Technical Writer'],
-      ['Project Lead', 'UI/UX Designer', 'Frontend Developer', 'Backend Developer', 'QA & Technical Writer'],
+    const roleCatalog = [
+      'Project Manager',
+      'UI/UX Designer',
+      'Frontend Developer',
+      'Backend Developer',
+      'QA Engineer',
+      'Database Engineer',
+      'DevOps Engineer',
+      'Technical Writer',
+      'Product Owner',
+      'Data Analyst',
+      'Security Engineer',
+      'Mobile Developer',
     ];
-    final rIdx = (memberCount - 1).clamp(0, 4);
-    final roles = rolePresets[rIdx];
+    final roles = roleCatalog
+        .take(memberCount.clamp(1, roleCatalog.length).toInt())
+        .toList();
+    String roleFor(String fragment, String fallback) => roles.firstWhere(
+          (role) => role.toLowerCase().contains(fragment),
+          orElse: () => fallback,
+        );
 
     List<GeneratedTaskIdea> makeTasks(String pName) => [
           GeneratedTaskIdea(
@@ -91,35 +103,35 @@ class AiRepository {
             description: 'Mockup antarmuka interaktif fitur utama dan alur navigasi di Figma.',
             priority: 'high',
             estimatedHours: 6,
-            role: roles[0],
+            role: roleFor('ui/ux', roles.first),
           ),
           GeneratedTaskIdea(
             title: 'Rancang Skema Basis Data (ERD) & Relasi Tabel',
             description: 'Definisikan struktur entitas data, foreign key, dan skema database relasional.',
             priority: 'high',
             estimatedHours: 6,
-            role: roles.length > 1 ? roles[1] : roles[0],
+            role: roleFor('database', roleFor('backend', roles.last)),
           ),
           GeneratedTaskIdea(
             title: 'Implementasi REST API & CRUD Fitur Utama',
             description: 'Bangun endpoint backend untuk menangani autentikasi dan logika bisnis inti.',
             priority: 'high',
             estimatedHours: 10,
-            role: roles.length > 1 ? roles[1] : roles[0],
+            role: roleFor('backend', roleFor('full-stack', roles.last)),
           ),
           GeneratedTaskIdea(
             title: 'Integrasi Antarmuka dengan Endpoint API',
             description: 'Hubungkan tampilan aplikasi dengan backend API secara responsif.',
             priority: 'medium',
             estimatedHours: 8,
-            role: roles[0],
+            role: roleFor('frontend', roleFor('full-stack', roles.first)),
           ),
           GeneratedTaskIdea(
             title: 'Pengujian Sistem & Penyusunan Laporan Project',
             description: 'Uji fungsionalitas bebas error dan siapkan dokumen bab laporan tugas kuliah.',
             priority: 'medium',
             estimatedHours: 6,
-            role: roles.last,
+            role: roleFor('qa', roles.last),
           ),
         ];
 
